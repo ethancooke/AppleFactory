@@ -66,8 +66,9 @@ mv "Tests/${OLD_NAME}CoreTests" "Tests/${NEW_NAME}CoreTests"
 [[ -d "Tests/${OLD_NAME}Tests" ]] && mv "Tests/${OLD_NAME}Tests" "Tests/${NEW_NAME}Tests"
 
 # --- 2. Rename files that contain the old name in their filename -----------------------------
-# Skip the AI-tool meta dirs (.opencode/.cursor/.claude) — their files reference the template's
-# original "AppTemplate" name as a detection marker and must stay frozen (see docs/FINALIZE.md).
+# Skip the AI-tool meta dirs (.opencode/.cursor/.claude/.grok) — their files reference the
+# template's original "AppTemplate" name as a detection marker and must stay frozen
+# (see docs/FINALIZE.md).
 log "Renaming files"
 while IFS= read -r -d '' f; do
     dir=$(dirname "$f")
@@ -76,6 +77,7 @@ while IFS= read -r -d '' f; do
     [[ "$base" != "$newbase" ]] && mv "$f" "$dir/$newbase"
 done < <(find . -path ./.git -prune -o -path ./.build -prune -o \
               -path ./.opencode -prune -o -path ./.cursor -prune -o -path ./.claude -prune -o \
+              -path ./.grok -prune -o \
               -type f -name "*$OLD_NAME*" -print0)
 
 # --- 3. Find-replace text in all text files --------------------------------------------------
@@ -86,6 +88,7 @@ log "Replacing placeholders in file contents"
 META_EXCLUDES=(
     --exclude-dir=.git --exclude-dir=.build --exclude-dir=.swiftpm
     --exclude-dir=.opencode --exclude-dir=.cursor --exclude-dir=.claude
+    --exclude-dir=.grok
     --exclude=rename.sh --exclude=FINALIZE.md --exclude=CLAUDE.md
 )
 

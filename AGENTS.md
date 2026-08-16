@@ -41,7 +41,8 @@ before finishing a task.
 ## Conventions
 
 - **Swift 6 strict concurrency**: prefer `actor` for mutable state; make model types `Sendable`
-  structs/enums. No global mutable state.
+  structs/enums. No global mutable state. The app target defaults to `@MainActor` isolation
+  (Xcode 26 / Swift 6.2 Approachable Concurrency); `AppTemplateCore` stays nonisolated.
 - **UI uses the `@Observable` macro** (macOS 14+) — not `ObservableObject`/`@Published`.
 - **No comments in source unless they explain non-obvious *why*.** No emoji in source.
 - **Keep the core UI-agnostic**: `AppTemplateCore` must not import `SwiftUI`/`AppKit`. UI lives only

@@ -33,13 +33,21 @@ target). Keep them UI-agnostic.
 
 ## Concurrency model
 
+- **The app target defaults to `@MainActor` isolation** (Swift 6.2 `defaultIsolation`, matching
+  Xcode 26 new-app projects). Types in `AppTemplate` are main-actor isolated unless marked
+  `nonisolated`. `AppTemplateCore` stays nonisolated so actors and `Sendable` models remain the
+  default there.
+- **Approachable Concurrency** is on for every target: `nonisolated async` inherits the caller's
+  actor (`NonisolatedNonsendingByDefault`) and global-actor types get isolated protocol
+  conformances (`InferIsolatedConformances`).
 - **Actors own mutable state.** Services that hold mutable state are `actor`s — Swift 6 guarantees
   no data races. The sample `GreetingService` is an `actor`; model your stateful services the same
   way.
 - **Models are `Sendable` value types** (`struct`/`enum`) in `AppTemplateCore`. They cross actor
   boundaries freely.
 - **View models are `@MainActor @Observable`.** They bridge async core results into
-  SwiftUI-reactive properties. Never mutate UI state off the main actor.
+  SwiftUI-reactive properties. The explicit `@MainActor` is redundant with the app-target default
+  but documents the rule. Never mutate UI state off the main actor.
 - **No global mutable state.** Prefer dependency injection over singletons.
 
 ## Distribution shape

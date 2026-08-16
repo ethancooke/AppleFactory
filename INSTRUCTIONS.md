@@ -5,7 +5,7 @@ GitHub repo. The whole thing takes a couple of minutes.
 
 ## Prerequisites
 
-- An **Apple Silicon** Mac on **macOS 14 Sonoma+** with **Xcode 16+** (Swift 6 toolchain).
+- An **Apple Silicon** Mac on **macOS 14 Sonoma+** with **Xcode 26+** (Swift 6.2 toolchain).
 - Optional: the **GitHub CLI** (`gh`, authenticated with `gh auth login`) if you want the script to
   create and push to your GitHub repo for you.
 
@@ -78,7 +78,7 @@ git remote -v   # should show you/MyApp
 
 ## Prefer to let an AI do it?
 
-Open the freshly cloned folder in Claude Code, Cursor, or opencode and say *"set up this template."*
+Open the freshly cloned folder in Claude Code, Cursor, Grok, or opencode and say *"set up this template."*
 The bundled finalize skill asks the same questions and runs the same scripts. The canonical workflow
 is in [`docs/FINALIZE.md`](docs/FINALIZE.md).
 

@@ -6,7 +6,7 @@ A fast walkthrough from clone to running app.
 
 - **Apple Silicon** Mac (arm64).
 - **macOS 14 Sonoma+**.
-- **Xcode 16+** (Swift 6 toolchain).
+- **Xcode 26+** (Swift 6.2 toolchain).
 
 ## 1. Clone & rebrand
 

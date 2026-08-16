@@ -44,6 +44,7 @@ Scripts/finalize.sh \
 log "Verifying the rebrand left no template markers behind"
 LEFTOVERS="$(grep -rIl --exclude-dir=.git --exclude-dir=.build \
     --exclude-dir=.opencode --exclude-dir=.cursor --exclude-dir=.claude \
+    --exclude-dir=.grok \
     --exclude=rename.sh --exclude=FINALIZE.md --exclude=CLAUDE.md --exclude=NOTICE \
     -e 'AppTemplate' -e 'com.example' -e 'ethancooke/AppleFactory' . || true)"
 if [[ -n "$LEFTOVERS" ]]; then

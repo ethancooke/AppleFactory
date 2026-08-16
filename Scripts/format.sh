@@ -15,7 +15,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 if ! swift format --version >/dev/null 2>&1; then
-    echo "ERROR: 'swift format' is unavailable. It ships with the Swift 6 toolchain (Xcode 16+)." >&2
+    echo "ERROR: 'swift format' is unavailable. It ships with the Swift 6 toolchain (Xcode 26+)." >&2
     exit 1
 fi
 

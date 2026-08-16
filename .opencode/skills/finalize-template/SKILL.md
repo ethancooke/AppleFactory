@@ -51,7 +51,7 @@ run this skill. If the user explicitly asks to re-run finalization, confirm with
 
 5. **Hand off**: tell the user to `git diff`, then commit. Mention they can delete
    `Scripts/rename.sh`, `Scripts/finalize.sh`, `docs/FINALIZE.md`, and the `.opencode/`/`.cursor/`/
-   `CLAUDE.md` tool files once they're done.
+   `.grok/`/`CLAUDE.md` tool files once they're done.
 
 ## Key rules
 

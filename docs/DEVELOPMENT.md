@@ -30,7 +30,8 @@ no data races); use a plain `struct`/`enum` when it's stateless. Expose `async` 
 
 ### Add a screen and its view model
 1. `@MainActor @Observable final class FooViewModel` in `ViewModels/`, taking its dependencies via
-   `init(service: …)` (see `AppViewModel` for the pattern — inject, don't hardcode).
+   `init(service: …)` (see `AppViewModel` for the pattern — inject, don't hardcode). The app
+   target already defaults to `@MainActor`; keep the annotation so the isolation is obvious.
 2. A SwiftUI `FooView` that holds `@State private var viewModel = FooViewModel()` and calls into it.
 3. Never mutate UI state off the main actor; bridge async core results through the view model.
 

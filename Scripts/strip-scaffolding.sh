@@ -85,7 +85,8 @@ before finishing a task.
 ## Conventions
 
 - **Swift 6 strict concurrency**: prefer \`actor\` for mutable state; make model types \`Sendable\`
-  structs/enums. No global mutable state.
+  structs/enums. No global mutable state. The app target defaults to \`@MainActor\` isolation
+  (Xcode 26 / Swift 6.2); \`${APP}Core\` stays nonisolated.
 - **UI uses the \`@Observable\` macro** (macOS 14+) — not \`ObservableObject\`/\`@Published\`.
 - **No comments in source unless they explain non-obvious *why*.** No emoji in source.
 - **Keep the core UI-agnostic**: \`${APP}Core\` must not import \`SwiftUI\`/\`AppKit\`. UI lives only
@@ -153,7 +154,7 @@ _Drop a screenshot or GIF of your app here:_
 
 ## Building from source
 
-Requires an Apple Silicon Mac, macOS 14+, and Xcode 16+ (Swift 6 toolchain).
+Requires an Apple Silicon Mac, macOS 14+, and Xcode 26+ (Swift 6.2 toolchain).
 
 \`\`\`bash
 swift build            # debug
@@ -185,7 +186,7 @@ A fast walkthrough for building and running **$APP**.
 
 - **Apple Silicon** Mac (arm64).
 - **macOS 14 Sonoma+**.
-- **Xcode 16+** (Swift 6 toolchain).
+- **Xcode 26+** (Swift 6.2 toolchain).
 
 ## 1. Build & run
 
@@ -245,7 +246,7 @@ sed -i '' \
 
 # 8. Remove the finalize-only files (this script last — nothing runs after).
 log "Removing finalize scaffolding — $APP is now a clean app repo"
-rm -rf .opencode .cursor
+rm -rf .opencode .cursor .grok
 rm -f \
     docs/FINALIZE.md INSTRUCTIONS.md \
     .github/workflows/rebrand-smoke.yml \

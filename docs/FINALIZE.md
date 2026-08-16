@@ -1,12 +1,13 @@
 # Finalizing a freshly cloned template
 
-This is the **canonical workflow** any AI coding assistant (opencode, Cursor, Claude Code) follows
-when the AppleFactory template has been freshly cloned or copied into a new repo. It asks a few
-questions, then runs `Scripts/rename.sh` + `Scripts/finalize.sh` and makes targeted edits so the new
-repo is a clean starting point for a real app.
+This is the **canonical workflow** any AI coding assistant (opencode, Cursor, Claude Code, Grok)
+follows when the AppleFactory template has been freshly cloned or copied into a new repo. It asks a
+few questions, then runs `Scripts/rename.sh` + `Scripts/finalize.sh` and makes targeted edits so the
+new repo is a clean starting point for a real app.
 
 > AI assistants: see the end of this file for the tool-specific entry points
-> (`.opencode/skills/`, `.cursor/rules/`, `CLAUDE.md`). This document is the single source of truth.
+> (`.opencode/skills/`, `.cursor/rules/`, `.grok/skills/`, `CLAUDE.md`). This document is the
+> single source of truth.
 
 ---
 
@@ -168,8 +169,8 @@ git add -A && git commit -m "Rebrand template to <App name>"
 ```
 
 Mention they can delete `Scripts/rename.sh` and `Scripts/finalize.sh` (and this file,
-`docs/FINALIZE.md`, plus the `.opencode/`/`.cursor/`/`CLAUDE.md` tool files) once finalization is
-done, or keep them for reference.
+`docs/FINALIZE.md`, plus the `.opencode/`/`.cursor/`/`.grok/`/`CLAUDE.md` tool files) once
+finalization is done, or keep them for reference.
 
 ---
 
@@ -182,4 +183,5 @@ These files all point back to this document. They carry the trigger metadata eac
 | opencode | `.opencode/skills/finalize-template/SKILL.md` | Skill auto-surfaces when the user asks to set up / rebrand / finalize the fresh template. |
 | Cursor | `.cursor/rules/finalize-template.mdc` | Rule auto-attaches on edits in a fresh clone. |
 | Claude Code | `CLAUDE.md` | Read on session start; includes the fresh-clone check. |
+| Grok | `.grok/skills/finalize-template/SKILL.md` | Skill auto-surfaces when the user asks to set up / rebrand / finalize the fresh template. |
 | All tools | `AGENTS.md` | "Fresh-clone finalization" section points here. |

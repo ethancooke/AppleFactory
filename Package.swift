@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 // AppTemplate — a native macOS (Apple Silicon, macOS 14+) app template.
 // Swift 6 strict concurrency. SwiftUI-first. AppKit only where SwiftUI is insufficient.
 //
@@ -7,15 +7,29 @@
 
 import PackageDescription
 
-let librarySwiftSettings: [SwiftSetting] = [
-    .swiftLanguageMode(.v6)
+// Xcode 26's Approachable Concurrency defaults (SE-0461, SE-0470). Applied to every
+// target so isolation behaves the same in the app, core, and tests.
+let approachableConcurrency: [SwiftSetting] = [
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
 ]
 
-// The executable entry uses @main (not a main.swift file), so it must be parsed as a library.
+let librarySwiftSettings: [SwiftSetting] = [
+    .swiftLanguageMode(.v6)
+] + approachableConcurrency
+
+// The executable is a SwiftUI app. Match Xcode 26's new-app default: infer @MainActor
+// unless a type opts out. Core stays nonisolated so actors and Sendable models remain
+// the teaching default there.
 let executableSwiftSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
-    .unsafeFlags(["-parse-as-library"]),
-]
+    .defaultIsolation(MainActor.self),
+] + approachableConcurrency
+
+let appTestSwiftSettings: [SwiftSetting] = [
+    .swiftLanguageMode(.v6),
+    .defaultIsolation(MainActor.self),
+] + approachableConcurrency
 
 let package = Package(
     name: "AppTemplate",
@@ -49,7 +63,7 @@ let package = Package(
         .testTarget(
             name: "AppTemplateTests",
             dependencies: ["AppTemplate"],
-            swiftSettings: librarySwiftSettings
+            swiftSettings: appTestSwiftSettings
         ),
     ]
 )

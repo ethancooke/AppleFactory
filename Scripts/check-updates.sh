@@ -36,6 +36,25 @@ note "macOS $(sw_vers -productVersion 2>/dev/null || echo '?') on $(uname -m)"
 TOOLS_VERSION="$(grep -m1 'swift-tools-version' Package.swift | sed 's/.*version:[[:space:]]*//')"
 DEPLOY_TARGET="$(grep -oE '\.macOS\(\.v[0-9]+\)' Package.swift | head -1)"
 note "Package.swift: swift-tools-version $TOOLS_VERSION, deployment target ${DEPLOY_TARGET:-?}"
+INSTALLED_SWIFT="$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9][0-9.]*\).*/\1/p' | head -1)"
+if [[ -n "$INSTALLED_SWIFT" && -n "$TOOLS_VERSION" ]]; then
+    tools_maj="${TOOLS_VERSION%%.*}"
+    tools_rest="${TOOLS_VERSION#*.}"
+    tools_min="${tools_rest%%.*}"
+    inst_maj="${INSTALLED_SWIFT%%.*}"
+    inst_rest="${INSTALLED_SWIFT#*.}"
+    inst_min="${inst_rest%%.*}"
+    if [[ "$tools_maj" =~ ^[0-9]+$ && "$tools_min" =~ ^[0-9]+$ && \
+          "$inst_maj" =~ ^[0-9]+$ && "$inst_min" =~ ^[0-9]+$ ]]; then
+        tools_key=$((tools_maj * 1000 + tools_min))
+        inst_key=$((inst_maj * 1000 + inst_min))
+        if (( inst_key - tools_key >= 2 )); then
+            flag "swift-tools-version $TOOLS_VERSION is ≥2 minors behind installed Swift $INSTALLED_SWIFT — consider raising it (docs/MAINTAINING.md)."
+        elif (( inst_key > tools_key )); then
+            note "Installed Swift $INSTALLED_SWIFT is newer than tools-version $TOOLS_VERSION (judgment call to raise)."
+        fi
+    fi
+fi
 note "Compare against the latest stable Swift/Xcode; raising the baseline is a judgment call (docs/MAINTAINING.md)."
 
 # --- 2. CI runner image ----------------------------------------------------------------------

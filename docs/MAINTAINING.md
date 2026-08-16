@@ -37,8 +37,11 @@ notes — skim the action's release notes before merging.
   [actions/runner-images](https://github.com/actions/runner-images)); confirm CI stays green — a
   newer image ships a newer Xcode/Swift, which can introduce new warnings or deprecations.
 - **Swift tools version & language mode** (`swift-tools-version`, `.swiftLanguageMode(.v6)` in
-  `Package.swift`). Raise with new Swift majors. Watch for tightened strict-concurrency diagnostics
-  that a newer compiler may surface.
+  `Package.swift`). Raise with new Swift majors, and when a new tools-version unlocks settings the
+  template should adopt (6.2 added `.defaultIsolation` and `.strictMemorySafety`). Watch for
+  tightened strict-concurrency diagnostics that a newer compiler may surface. The app target
+  already matches Xcode 26's Approachable Concurrency defaults; don't flip those off without a
+  reason.
 - **macOS deployment target** (`.macOS(.v14)`). Raising it **drops support for older macOS** — a
   deliberate product decision, not routine maintenance. Only raise it to adopt an API you actually
   need, and update `LSMinimumSystemVersion` in `Resources/Info.plist` and the README badge to match.

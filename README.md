@@ -40,11 +40,11 @@ Full walkthrough (prerequisites, what each question means, the manual fallback):
 
 ### Prefer an AI to do it?
 
-Open the freshly cloned folder in Claude Code, Cursor, or opencode and say *"set up this template."*
+Open the freshly cloned folder in Claude Code, Cursor, Grok, or opencode and say *"set up this template."*
 The bundled finalize skill asks the same questions and runs the same scripts — it triggers
 automatically in [opencode](.opencode/skills/finalize-template/SKILL.md),
-[Cursor](.cursor/rules/finalize-template.mdc), and [Claude Code](CLAUDE.md); the canonical workflow
-is [`docs/FINALIZE.md`](docs/FINALIZE.md).
+[Cursor](.cursor/rules/finalize-template.mdc), [Grok](.grok/skills/finalize-template/SKILL.md),
+and [Claude Code](CLAUDE.md); the canonical workflow is [`docs/FINALIZE.md`](docs/FINALIZE.md).
 
 ### Or do it by hand
 
@@ -64,7 +64,8 @@ After rebranding, the executable is named after your app: `swift run MyApp` (bef
 - **Swift Package Manager** layout (`Package.swift`) — no committed `.xcodeproj`. Builds from the
   CLI (`swift build`/`swift test`/`swift run`) and opens in Xcode with `xed .`.
 - **Swift 6 strict concurrency** — `actor` for mutable state, `Sendable` value types for models,
-  `@MainActor @Observable` view models.
+  `@MainActor @Observable` view models. The app target matches Xcode 26's Approachable
+  Concurrency defaults (`defaultIsolation(MainActor.self)`); the core library stays nonisolated.
 - **SwiftUI-first** with `@main` `App`; AppKit only where SwiftUI is insufficient.
 - **macOS 14 Sonoma+** deployment target (enables the `@Observable` macro, modern concurrency).
 - **Apple Silicon only (arm64)** — CI rejects `x86_64` slices.
@@ -86,9 +87,9 @@ After rebranding, the executable is named after your app: `swift run MyApp` (bef
 
 ```
 AppleFactory/
-├── Package.swift                # SPM manifest (Swift 6, macOS 14+)
+├── Package.swift                # SPM manifest (Swift 6.2 tools, macOS 14+)
 ├── README.md  INSTRUCTIONS.md  CONTRIBUTING.md  PRIVACY.md  SECURITY.md  AGENTS.md
-├── CLAUDE.md                    # AI finalize entry point (Claude Code); see also .opencode/ .cursor/
+├── CLAUDE.md                    # AI finalize entry point (Claude Code); see also .opencode/ .cursor/ .grok/
 ├── LICENSE  NOTICE              # Apache 2.0 + attribution
 ├── .gitignore  .editorconfig    # ignore rules + editor defaults
 ├── .swift-format                # swift-format config (optional formatting)
@@ -98,7 +99,7 @@ AppleFactory/
 │   ├── workflows/rebrand-smoke.yml #  rebrand + finalize + strip smoke test (finalize scaffolding)
 │   └── ISSUE_TEMPLATE/  PULL_REQUEST_TEMPLATE.md  dependabot.yml  CODEOWNERS
 ├── opencode.json  .claude/      # agent bash-permission allowlists (opencode / Claude Code)
-├── .opencode/  .cursor/         # per-tool finalize entry points (point back to docs/FINALIZE.md)
+├── .opencode/  .cursor/  .grok/ # per-tool finalize entry points (point back to docs/FINALIZE.md)
 ├── Scripts/
 │   ├── setup.sh                 # one-command bootstrap: rebrand + verify + fresh git + push
 │   ├── rename.sh                # rebrand the template placeholders to your app name
@@ -145,7 +146,7 @@ and commit. See [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 ## Building from source
 
-Requires an Apple Silicon Mac, macOS 14+, and Xcode 16+ (Swift 6 toolchain).
+Requires an Apple Silicon Mac, macOS 14+, and Xcode 26+ (Swift 6.2 toolchain).
 
 ```bash
 swift build            # debug

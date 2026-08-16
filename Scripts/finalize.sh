@@ -101,7 +101,7 @@ while IFS= read -r f; do
         ./NOTICE) continue ;;
         ./Scripts/*) continue ;;
         ./INSTRUCTIONS.md|./docs/FINALIZE.md) continue ;;
-        ./.opencode/*|./.cursor/*) continue ;;
+        ./.opencode/*|./.cursor/*|./.claude/*|./.grok/*) continue ;;
     esac
     sed -i '' "s|AppleFactory|$APP|g" "$f"
 done < <(edit_files "AppleFactory")
