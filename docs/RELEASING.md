@@ -30,6 +30,16 @@ fully notarized, stapled, distributable build.
   security find-identity -v -p codesigning
   # e.g. "Developer ID Application: Your Name (TEAMID)"
   ```
+- *(Only if your app also ships a `.pkg` installer, e.g. for a HAL audio driver or helper)* A
+  **Developer ID Installer** certificate as well. Xcode's *Manage Certificates* UI frequently
+  rejects creating `Developer ID Installer` certs with a bogus *"only be performed by the Account
+  Holder"* error — bypass it by creating a CSR in **Keychain Access ▸ Certificate Assistant ▸
+  Request a Certificate From a Certificate Authority** (save to disk), uploading it at
+  `developer.apple.com/account/resources/certificates/add`, and double-clicking the downloaded
+  `.cer`. Export **both** Developer ID certs together into one `.p12` for CI. Note that
+  `Developer ID Installer` appears under `security find-identity -v -p basic` (not `-p codesigning`)
+  and requires Apple's **Developer ID G2** intermediate CA (`DeveloperIDG2CA.cer`, which
+  `.github/workflows/release.yml` imports automatically).
 - Notarization credentials — an **app-specific password** (appleid.apple.com ▸ Sign-In & Security
   ▸ App-Specific Passwords). Store them once as a `notarytool` keychain profile:
   ```bash
@@ -83,6 +93,17 @@ GitHub release with the `.dmg` / `.zip` and their checksums. Signing is **opt-in
    | `NOTARY_APPLE_ID` | Apple ID email for notarization |
    | `NOTARY_TEAM_ID` | Your Developer Team ID |
    | `NOTARY_PASSWORD` | App-specific password |
+   You can configure all 5 secrets and the variable from the repo root via `gh` (run the prompted
+   lines one at a time so passwords stay out of shell history):
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set MACOS_CERT_P12_BASE64
+   gh secret set MACOS_CERT_PASSWORD
+   gh secret set NOTARY_APPLE_ID
+   gh secret set NOTARY_PASSWORD
+   gh secret set NOTARY_TEAM_ID --body "TEAMID"
+   gh variable set SIGNING_ENABLED --body "true"
+   ```
+   *(In release/CI scripts, always read plist keys with `/usr/libexec/PlistBuddy -c "Print :Key" path/Info.plist` — `defaults read` fails on relative paths.)*
 3. Cut a release:
    ```bash
    git tag v0.1.0
@@ -111,3 +132,33 @@ For **local release builds**, the version defaults to `CFBundleShortVersionStrin
    and add any sandbox-compatible entitlements your app needs.
 2. Use an Xcode-generated archive / App Store signing instead of `release.sh`'s Developer ID +
    notarization path (the App Store signs for you; notarization is not used).
+
+## Shipping `.pkg` installers / HAL audio drivers safely
+
+If you extend this template with a `.pkg` installer or `/Library/Audio/Plug-Ins/HAL/*.driver`:
+
+- **Skip restarting system daemons on unchanged reinstalls:** Re-signing changes Mach-O signatures
+  every build even when driver source did not change. Compute a deterministic SHA-256 of the
+  driver's source inputs and stamp it into `Info.plist` *before* `codesign`. Have `preinstall`
+  record the existing digest, signing `TeamIdentifier`, and whether the driver is already loaded,
+  and have `postinstall` skip restarting daemons when nothing changed.
+- **Never kill `coreaudiod` alone on macOS 26+:** Restarting `coreaudiod` while `AirPlayXPCHelper`
+  stays running can trigger an infinite `AirPlayXPCHelper` remote-driver re-registration loop that
+  spikes CPU across every audio app on the Mac and freezes volume keys. Always record the existing
+  PIDs of **both** `AirPlayXPCHelper` and `coreaudiod`, send polite `SIGTERM` to both together, and
+  only send `SIGKILL` to stubborn *original* PIDs after a short timeout.
+- **Don't mutate shared device-wide audio settings unnecessarily:** Read current sample rate and
+  buffer frame size first, and keep them if they are already within your acceptable range.
+
+## Pre-public launch checklist
+
+Before flipping a new app repo from **Private** to **Public**:
+
+1. **Secrets & history scan:** Verify no `.p12`, `.cer`, `.key`, `.pem`, `.env`, API tokens, or
+   hardcoded `/Users/...` paths exist in tracked files or full git history (`git log --all`).
+2. **Privacy & security docs:** Confirm `PRIVACY.md` accurately covers every shipped permission,
+   local persistence path, and in-memory buffer, and that `LICENSE` / `NOTICE` list all dependencies.
+3. **Branch hygiene:** Prune old merged feature branches so visitors see a clean `main` + tags.
+4. **GitHub metadata & Social Preview:** Set the repo description + topics, generate a crisp
+   `1280×640` banner with `Scripts/social-preview.swift`, and upload it under
+   **Settings ▸ General ▸ Social preview** so GitHub/Discord/X/LinkedIn embeds look polished.

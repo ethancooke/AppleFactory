@@ -66,7 +66,7 @@ before finishing a task.
   copyright/sandbox), `strip-scaffolding.sh` (finalize cleanup: slim CLAUDE/AGENTS/README, remove scaffolding),
   `add-permission.sh` (Info.plist + entitlement from a table), `verify.sh`
   (quiet build+test gate), `test-rename.sh` (rebrand smoke test), `format.sh` (optional Swift
-  formatting), `check-updates.sh` (maintenance audit), and `release.sh` (distributable build).
+  formatting), `check-updates.sh` (maintenance audit), `social-preview.swift` (1280×640 GitHub/Discord banner generator), and `release.sh` (distributable build).
 - `docs/` — architecture, development (recipes), releasing, getting started, maintaining, principles (design compass).
 
 ## Distribution

@@ -74,3 +74,22 @@ Mirror the target under `Tests/`. Use Swift Testing (`@Test`, `#expect`, `@Suite
   (PRINCIPLES §1).
 - **Don't leave the build with warnings.** Fix deprecations as they appear.
 - **Don't add comments that restate the code.** Comment only non-obvious *why*.
+- **Don't pass a fine-grained `step:` to SwiftUI `Slider` on macOS 26+.** A slider like
+  `in: -12...12, step: 0.1` generates hundreds of tick marks and triggers an O(N²)
+  `SliderMarkLabels.LabelLayoutResolver` on every window layout pass (pinning a CPU core at 100%
+  whenever any live animation or timer runs). Omit `step:` and snap inside the `Binding` setter
+  instead.
+- **Don't drive 5–30 Hz live readouts through `@Observable` SwiftUI `Text`.** Updating `@Observable`
+  telemetry at 10 Hz invalidates `NSHostingView` size constraints and re-measures text across the
+  entire window. Keep polled values `@ObservationIgnored` and render either in `Canvas` +
+  `TimelineView` (shared fixed epoch + `.equatable()`) or a fixed-frame AppKit `NSTextField`
+  (`NSViewRepresentable`) so live updates never touch SwiftUI's `AttributeGraph`.
+- **Don't block `@MainActor` `init()` or `deinit` on system-daemon IPC.** Keep an injectable
+  synchronous catalog for unit tests, and run `.live` hardware discovery, listener registration,
+  and listener removal on a background serial queue so a slow or wedged macOS daemon (Core Audio,
+  Bluetooth, etc.) can never hang launch or quit.
+- **Don't call live host hardware/daemons from unit tests.** Mock hardware boundaries so `swift test`
+  stays deterministic on headless CI runners and never hangs if a local daemon is busy.
+- **For heavy multi-tab macOS workspaces**, prefer a borderless `NSTabView` (`NSViewRepresentable`)
+  hosting separate `NSHostingView`s (`sizingOptions = []`) instead of tearing down/rebuilding heavy
+  SwiftUI tabs on click or offscreen-compositing both in a `ZStack`.

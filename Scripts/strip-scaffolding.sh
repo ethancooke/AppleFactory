@@ -108,7 +108,7 @@ before finishing a task.
 - \`Resources/\` — \`Info.plist\`, \`Entitlements.plist\`, app icon for the hand-assembled \`.app\`.
 - \`Scripts/\` — \`add-permission.sh\` (Info.plist + entitlement from a table), \`verify.sh\`
   (quiet build+test gate), \`format.sh\` (optional Swift formatting), \`check-updates.sh\`
-  (maintenance audit), and \`release.sh\` (distributable build).
+  (maintenance audit), \`social-preview.swift\` (1280×640 GitHub/Discord banner generator), and \`release.sh\` (distributable build).
 - \`docs/\` — architecture, development (recipes), releasing, getting started, maintaining, principles (design compass).
 
 ## Distribution
