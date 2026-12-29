@@ -1,115 +1,149 @@
 #!/usr/bin/env bash
 #
-# Add a macOS permission to the app: writes the NS*UsageDescription into Resources/Info.plist
-# and the matching entitlement into Resources/Entitlements.plist, deterministically.
-#
-# The permission -> plist-key mapping is the table from docs/FINALIZE.md, baked in here so an
-# AI (or a human) never has to re-derive it, and so Entitlements.plist stays comment-free
-# (codesign's entitlements parser rejects XML comments).
+# Add a macOS 14+ capability to the app using the single-source capability catalog
+# (Scripts/lib/capabilities.json) and typed transactional writer (Scripts/lib/privacy_tool.swift).
 #
 # Usage:
-#   Scripts/add-permission.sh <permission> ["one-sentence reason"]
-#   Scripts/add-permission.sh --list
+#   Scripts/add-permission.sh --list [--json]
+#   Scripts/add-permission.sh --remove <permission> [--json]
+#   Scripts/add-permission.sh --sync-disclosures [--json]
+#   Scripts/add-permission.sh <permission> ["one-sentence reason"] [--replace-conflict] [--sandbox true|false] [--distribution direct|appstore] [--json]
 #
-#   <permission>  one of the slugs listed by --list (e.g. camera, microphone, location).
-#   reason        the usage-description sentence — REQUIRED for permissions that have an
-#                 NS*UsageDescription key; ignored for entitlement-only permissions.
-#
-# Idempotent: re-running updates the reason and leaves a single entitlement entry.
+# Standalone in generated apps: depends only on Scripts/lib/privacy_tool.swift and
+# Scripts/lib/capabilities.json.
 #
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INFO="$ROOT/Resources/Info.plist"
-ENT="$ROOT/Resources/Entitlements.plist"
-PB=/usr/libexec/PlistBuddy
-
-log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-err() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; }
-
-# permission slug -> "NS_KEY|ENTITLEMENT_KEY|note"  (empty NS_KEY = entitlement-only)
-mapping_for() {
-    case "$1" in
-        camera)        echo "NSCameraUsageDescription|com.apple.security.device.camera|";;
-        microphone)    echo "NSMicrophoneUsageDescription|com.apple.security.device.audio-input|";;
-        system-audio)  echo "NSAudioCaptureUsageDescription|com.apple.security.device.audio-input|";;
-        location)      echo "NSLocationUsageDescription|com.apple.security.personal-information.location|";;
-        contacts)      echo "NSContactsUsageDescription|com.apple.security.personal-information.addressbook|";;
-        calendars)     echo "NSCalendarsUsageDescription|com.apple.security.personal-information.calendars|";;
-        reminders)     echo "NSRemindersUsageDescription|com.apple.security.personal-information.reminders|";;
-        photos)        echo "NSPhotoLibraryUsageDescription|com.apple.security.assets.photos.read-write|sandbox";;
-        bluetooth)     echo "NSBluetoothAlwaysUsageDescription|com.apple.security.device.bluetooth|";;
-        usb)           echo "|com.apple.security.device.usb|";;
-        files-read-write) echo "|com.apple.security.files.user-selected.read-write|";;
-        network-client)   echo "|com.apple.security.network.client|sandbox";;
-        *) return 1;;
-    esac
-}
-
-PERMISSIONS="camera microphone system-audio location contacts calendars reminders photos bluetooth usb files-read-write network-client"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+TOOL="$SCRIPT_DIR/lib/privacy_tool.swift"
+CATALOG="$SCRIPT_DIR/lib/capabilities.json"
 
 usage() {
-    echo "usage: Scripts/add-permission.sh <permission> [\"one-sentence reason\"]"
-    echo "       Scripts/add-permission.sh --list"
+    cat <<'EOF'
+usage: Scripts/add-permission.sh --list [--json]
+       Scripts/add-permission.sh --remove <permission> [--json]
+       Scripts/add-permission.sh --sync-disclosures [--json]
+       Scripts/add-permission.sh <permission> ["one-sentence reason"] [--replace-conflict] [--sandbox true|false] [--distribution direct|appstore] [--json]
+EOF
 }
 
-list() {
-    printf '%-18s %-34s %s\n' "PERMISSION" "Info.plist key" "Entitlement"
-    for p in $PERMISSIONS; do
-        IFS='|' read -r ns ent note <<< "$(mapping_for "$p")"
-        printf '%-18s %-34s %s%s\n' "$p" "${ns:-—}" "$ent" "${note:+  ($note-only)}"
-    done
-}
+if [[ ! -f "$TOOL" ]]; then
+    echo "ERROR: Missing helper $TOOL" >&2
+    exit 2
+fi
+if [[ ! -f "$CATALOG" ]]; then
+    echo "ERROR: Missing capability catalog $CATALOG" >&2
+    exit 2
+fi
 
-# --- Parse args ------------------------------------------------------------------------------
-[[ $# -eq 0 ]] && { usage; exit 2; }
+if [[ $# -eq 0 ]]; then
+    usage >&2
+    exit 2
+fi
+
+ACTION=add
 case "$1" in
-    -h|--help) usage; exit 0;;
-    --list)    list; exit 0;;
+    --remove)
+        [[ $# -ge 2 && "$2" != -* ]] || { usage >&2; exit 2; }
+        ACTION=remove
+        shift
+        ;;
+    --sync-disclosures)
+        [[ $# -eq 1 || ( $# -eq 2 && "$2" == --json ) ]] || { usage >&2; exit 2; }
+        shift
+        exec swift "$TOOL" sync-disclosures --root "$ROOT" --catalog "$CATALOG" "$@"
+        ;;
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    --list)
+        shift
+        LIST_ARGS=(list --catalog "$CATALOG")
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --json)
+                    LIST_ARGS+=(--format json)
+                    ;;
+                --format)
+                    [[ $# -ge 2 ]] || { echo "ERROR: Missing value for --format" >&2; exit 2; }
+                    LIST_ARGS+=(--format "$2")
+                    shift
+                    ;;
+                *)
+                    echo "ERROR: Unknown option '$1' for --list" >&2
+                    exit 2
+                    ;;
+            esac
+            shift
+        done
+        exec swift "$TOOL" "${LIST_ARGS[@]}"
+        ;;
 esac
 
-PERM="$1"; REASON="${2:-}"
-if ! MAP="$(mapping_for "$PERM")"; then
-    err "unknown permission: \"$PERM\""
-    echo "Run 'Scripts/add-permission.sh --list' to see valid permissions." >&2
-    exit 1
-fi
-IFS='|' read -r NS_KEY ENT_KEY NOTE <<< "$MAP"
+PERM="$1"
+shift
 
-[[ -f "$INFO" ]] || { err "$INFO not found — run from the repo root."; exit 1; }
-[[ -f "$ENT"  ]] || { err "$ENT not found — run from the repo root."; exit 1; }
+REASON=""
+HAS_REASON=0
+EXTRA_ARGS=()
 
-# Guard: codesign rejects XML comments in the entitlements file. Refuse to touch a commented one.
-if grep -q '<!--' "$ENT"; then
-    err "Resources/Entitlements.plist contains an XML comment. codesign's parser rejects comments;"
-    err "remove them before adding entitlements (put guidance in docs/RELEASING.md, not the plist)."
-    exit 1
+# If the next argument does not start with '-', treat it as the positional usage-description reason.
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    REASON="$1"
+    HAS_REASON=1
+    shift
 fi
 
-# --- Info.plist: NS*UsageDescription --------------------------------------------------------
-if [[ -n "$NS_KEY" ]]; then
-    if [[ -z "$REASON" ]]; then
-        err "\"$PERM\" needs a usage-description reason."
-        echo "  e.g. Scripts/add-permission.sh $PERM \"MyApp uses the camera to scan documents.\"" >&2
-        exit 2
-    fi
-    if "$PB" -c "Add :$NS_KEY string $REASON" "$INFO" 2>/dev/null; then
-        log "Info.plist: added $NS_KEY"
-    else
-        "$PB" -c "Set :$NS_KEY $REASON" "$INFO"
-        log "Info.plist: updated $NS_KEY"
-    fi
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --replace-conflict)
+            EXTRA_ARGS+=(--replace-conflict)
+            ;;
+        --json)
+            EXTRA_ARGS+=(--format json)
+            ;;
+        --format)
+            [[ $# -ge 2 ]] || { echo "ERROR: Missing value for --format" >&2; exit 2; }
+            EXTRA_ARGS+=(--format "$2")
+            shift
+            ;;
+        --sandbox)
+            [[ $# -ge 2 ]] || { echo "ERROR: Missing value for --sandbox" >&2; exit 2; }
+            EXTRA_ARGS+=(--sandbox "$2")
+            shift
+            ;;
+        --distribution)
+            [[ $# -ge 2 ]] || { echo "ERROR: Missing value for --distribution" >&2; exit 2; }
+            EXTRA_ARGS+=(--distribution "$2")
+            shift
+            ;;
+        --reason)
+            [[ $# -ge 2 ]] || { echo "ERROR: Missing value for --reason" >&2; exit 2; }
+            REASON="$2"
+            HAS_REASON=1
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown argument '$1'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+ADD_ARGS=("$ACTION" --root "$ROOT" --catalog "$CATALOG" --id "$PERM")
+if [[ "$HAS_REASON" -eq 1 ]]; then
+    ADD_ARGS+=(--reason "$REASON")
+fi
+if [[ ${#EXTRA_ARGS[@]} -gt 0 ]]; then
+    ADD_ARGS+=("${EXTRA_ARGS[@]}")
 fi
 
-# --- Entitlements.plist: entitlement key -----------------------------------------------------
-if "$PB" -c "Add :$ENT_KEY bool true" "$ENT" 2>/dev/null; then
-    log "Entitlements.plist: added $ENT_KEY"
-else
-    "$PB" -c "Set :$ENT_KEY true" "$ENT"
-    log "Entitlements.plist: already present ($ENT_KEY)"
-fi
-
-[[ -n "$NOTE" ]] && echo "  NOTE: $ENT_KEY is only meaningful under the App Sandbox ($NOTE distribution)."
-
-echo
-log "Done. Review with: git diff Resources/"
+exec swift "$TOOL" "${ADD_ARGS[@]}"

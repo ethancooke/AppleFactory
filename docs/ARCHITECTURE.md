@@ -52,13 +52,17 @@ target). Keep them UI-agnostic.
 
 ## Distribution shape
 
-The shipped app is **non-sandboxed + hardened runtime**, signed with a Developer ID and notarized
-for direct (non-App-Store) distribution. `Scripts/release.sh` builds the release binary with
-`swift build -c release`, hand-assembles the `.app` (SPM doesn't produce bundles), signs it, and
-packages a `.dmg`/`.zip`. See [RELEASING.md](RELEASING.md).
+Newly generated apps default to **direct distribution with App Sandbox enabled**
+(`com.apple.security.app-sandbox = true` + hardened runtime), signed with a Developer ID and
+notarized for direct (non-App-Store) distribution. Utilities that intentionally require unsandboxed
+access can opt out explicitly (`sandbox: false`). `Scripts/dev-app.sh` builds a local ad-hoc signed
+debug `.app` in `.build/dev-app/`, and `Scripts/release.sh` separates non-publishable local ad-hoc
+artifacts (`dist/local/`) from notarized distributable releases (`dist/release/`). See
+[RELEASING.md](RELEASING.md).
 
-If you target the **App Store** instead, enable App Sandbox in `Resources/Entitlements.plist` and
-drop the notarization step (the App Store signs for you).
+If you target the **Mac App Store** (`distribution: "appstore"`, `sandbox: true`), App Sandbox is
+required and direct Developer ID release automation is omitted; use Xcode Archive and App Store
+Connect instead.
 
 ## Extension points
 

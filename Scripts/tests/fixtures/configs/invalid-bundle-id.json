@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "displayName": "My App",
+  "moduleName": "My_App",
+  "bundleID": "dev.example.My_App",
+  "description": "Invalid underscore bundle identifier.",
+  "category": "public.app-category.utilities",
+  "copyrightHolder": "My App contributors",
+  "distribution": "direct",
+  "sandbox": true,
+  "preset": "minimal",
+  "capabilities": [],
+  "integrations": [],
+  "keepScaffolding": false,
+  "repository": null
+}

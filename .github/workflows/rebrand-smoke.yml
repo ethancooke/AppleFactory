@@ -1,8 +1,10 @@
 name: Rebrand smoke test
 
-# The template's core promise: a fresh clone, rebranded + finalized + stripped of scaffolding,
-# still builds and tests. This whole workflow is finalize-only scaffolding —
-# Scripts/strip-scaffolding.sh deletes the file, so finalized apps don't inherit a broken job.
+# Template-only CI workflow: verifies that a fresh clone rebranded + finalized (both stripped and
+# retained scaffolding modes) builds, passes tests, preserves user files/attribution, removes this
+# workflow, and enforces upstream agent intent guards.
+# Scripts/finalize.sh removes this file in both retained and stripped modes so finalized apps never
+# inherit a template-only job.
 
 on:
   push:
@@ -19,13 +21,23 @@ permissions:
 
 jobs:
   rebrand-smoke:
-    name: Rebrand smoke test (rename + finalize + strip build clean)
+    name: Rebrand smoke & setup regressions
     runs-on: macos-26
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Rebrand a throwaway copy and build it
+      - name: Verify template inventory and checksums
+        run: swift Scripts/lib/template_ops.swift verify-manifest
+
+      - name: Run compatibility rebrand smoke test
         run: |
           set -o pipefail
           Scripts/test-rename.sh
+
+      - name: Run Wave 1 setup & intent regression suite
+        run: |
+          set -o pipefail
+          Scripts/tests/test-c1-setup-regressions.sh

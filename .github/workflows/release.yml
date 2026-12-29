@@ -6,59 +6,159 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, sign, notarize, package
+  build-and-test:
+    name: Build & test (clean, no secrets)
     runs-on: macos-26
+    permissions:
+      contents: read
+    outputs:
+      archive-sha256: ${{ steps.prepare.outputs.sha256 }}
+      version: ${{ steps.stamp.outputs.version }}
+      build: ${{ steps.stamp.outputs.build }}
     steps:
+      - name: Enforce signing policy for tagged releases
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNING_ENABLED != 'true' }}
+        run: |
+          echo "::error::Tagged releases require repository variable SIGNING_ENABLED=true and Developer ID / notarization credentials. Ad-hoc builds are never published to GitHub Releases."
+          exit 1
+
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # full history so the build number (commit count) is accurate
+          fetch-depth: 0
+          persist-credentials: false
 
-      # Cache only the dependency clones, NOT .build — release artifacts compile clean so a
-      # stale incremental object can never slip into a signed/notarized build.
-      - name: Cache SwiftPM dependencies
-        uses: actions/cache@v6
-        with:
-          path: ~/.swiftpm
-          key: spm-deps-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
-          restore-keys: |
-            spm-deps-${{ runner.os }}-
-
-      - name: Derive version from tag
+      - name: Derive release version and build number
+        id: stamp
         run: |
           set -euo pipefail
-          # On a v* tag, use the tag (minus the leading "v") as the marketing version so the
-          # artifacts match the release. Off a tag (workflow_dispatch), fall back to Info.plist.
+          version=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_ENV"
+            version="${GITHUB_REF#refs/tags/v}"
+            [[ "$version" =~ ^[0-9][A-Za-z0-9._+-]*$ ]] || exit 1
           fi
-          # Monotonic build number from commit count.
-          echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          build="$(git rev-list --count HEAD)"
+          printf 'version=%s\nbuild=%s\n' "$version" "$build" >> "$GITHUB_OUTPUT"
+          printf 'VERSION=%s\nBUILD=%s\n' "$version" "$build" >> "$GITHUB_ENV"
 
       - name: Toolchain
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild -version
           swift --version
 
-      # Signing is opt-in: set the repo variable SIGNING_ENABLED=true and add the secrets below.
-      # Without it, the release is ad-hoc signed (not notarized) — usable but Gatekeeper-blocked.
-      - name: Import signing certificate
+      - name: Build (debug)
+        run: |
+          set -euo pipefail
+          swift build
+
+      - name: Build (release)
+        run: |
+          set -euo pipefail
+          swift build -c release
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          swift test
+
+      - name: Verify exact arm64 architecture
+        run: |
+          set -euo pipefail
+          BIN=.build/release/AppTemplate
+          ARCHS="$(lipo -archs "$BIN")"
+          if [[ "$ARCHS" != "arm64" ]]; then
+            echo "::error::Expected exact arm64 binary at $BIN, got: '$ARCHS'."
+            exit 1
+          fi
+
+      - name: Assemble unsigned application without signing credentials
+        id: prepare
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        run: |
+          set -euo pipefail
+          bash Scripts/release.sh --prepare-unsigned --output-dir "$RUNNER_TEMP/unsigned" --skip-tests
+          digest="$(shasum -a 256 "$RUNNER_TEMP/unsigned/AppTemplate-unsigned.zip" | awk '{print $1}')"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Transfer unsigned app to isolated signing runner
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AppTemplate-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/unsigned/AppTemplate-unsigned.zip
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Package local ad-hoc smoke build (workflow_dispatch without signing)
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.SIGNING_ENABLED != 'true' }}
+        run: |
+          set -euo pipefail
+          bash Scripts/release.sh --mode local --skip-tests
+
+      - name: Upload non-publishable local smoke artifacts
+        if: ${{ github.event_name == 'workflow_dispatch' && vars.SIGNING_ENABLED != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AppTemplate-local-smoke-${{ github.sha }}
+          path: |
+            dist/local/*.dmg
+            dist/local/*.zip
+            dist/local/*.sha256
+            dist/local/build-metadata.json
+          if-no-files-found: error
+
+  sign-notarize-package:
+    if: ${{ vars.SIGNING_ENABLED == 'true' }}
+    env:
+      VERSION: ${{ needs.build-and-test.outputs.version }}
+      BUILD: ${{ needs.build-and-test.outputs.build }}
+      UNSIGNED_SHA256: ${{ needs.build-and-test.outputs.archive-sha256 }}
+    name: Sign, notarize & package
+    needs: build-and-test
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned application
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AppTemplate-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Verify archive before importing credentials
+        run: |
+          set -euo pipefail
+          actual="$(shasum -a 256 "$RUNNER_TEMP/unsigned/AppTemplate-unsigned.zip" | awk '{print $1}')"
+          [[ "$actual" == "$UNSIGNED_SHA256" ]] || { echo "::error::Unsigned archive digest mismatch"; exit 1; }
+
+      - name: Import signing certificate into temporary keychain
         if: ${{ vars.SIGNING_ENABLED == 'true' }}
         env:
           CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           CERT_PW: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
           set -euo pipefail
+          umask 077
+          export -n CERT_B64 CERT_PW
+          if [[ -z "$CERT_B64" || -z "$CERT_PW" ]]; then
+            echo "::error::SIGNING_ENABLED is true, but MACOS_CERT_P12_BASE64 or MACOS_CERT_PASSWORD is empty."
+            exit 1
+          fi
           KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          echo "BUILD_KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
           KPW="$(openssl rand -base64 24)"
           security create-keychain -p "$KPW" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -68,52 +168,115 @@ jobs:
           curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
             -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
           security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" \
-            -T /usr/bin/codesign -T /usr/bin/pkgbuild -T /usr/bin/productbuild
+            -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/DeveloperIDG2CA.cer"
-          echo "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PW" \
-            -T /usr/bin/codesign -T /usr/bin/pkgbuild -T /usr/bin/productbuild
+            -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KPW" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
             | awk -F'"' '/Developer ID Application/{print $2; exit}')"
-          if [[ -z "$IDENTITY" ]]; then echo "No Developer ID Application identity found"; exit 1; fi
-          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          INSTALLER_IDENTITY="$(security find-identity -v -p basic "$KEYCHAIN" \
-            | awk -F'"' '/Developer ID Installer/{print $2; exit}' || true)"
-          if [[ -n "$INSTALLER_IDENTITY" ]]; then
-            echo "INSTALLER_SIGN_IDENTITY=$INSTALLER_IDENTITY" >> "$GITHUB_ENV"
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::No Developer ID Application identity found in imported certificate."
+            exit 1
           fi
-          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
-      - name: Build & package
+      - name: Store notary credentials in the temporary signing keychain
         env:
-          SIGN_IDENTITY: ${{ env.SIGN_IDENTITY }}
-          VERSION: ${{ env.VERSION }}
-          BUILD: ${{ env.BUILD }}
           NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
           NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
-        run: bash Scripts/release.sh
+        run: |
+          set -euo pipefail
+          export -n NOTARY_APPLE_ID NOTARY_TEAM_ID NOTARY_PASSWORD
+          xcrun notarytool store-credentials release-notary --keychain "$BUILD_KEYCHAIN_PATH" \
+            --apple-id "${NOTARY_APPLE_ID:?}" --team-id "${NOTARY_TEAM_ID:?}" --password "${NOTARY_PASSWORD:?}"
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v7
+      - name: Package distributable release
+        env:
+          NOTARY_KEYCHAIN_PROFILE: release-notary
+        run: |
+          set -euo pipefail
+          NOTARY_KEYCHAIN_PATH="$BUILD_KEYCHAIN_PATH" bash Scripts/release.sh --mode release \
+            --prepared-zip "$RUNNER_TEMP/unsigned/AppTemplate-unsigned.zip" --prepared-sha256 "$UNSIGNED_SHA256"
+          python3 - dist/release/build-metadata.json <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              meta = json.load(fh)
+          assert meta["mode"] == "distributable", f"unexpected mode: {meta}"
+          assert meta["publishable"] is True, f"release artifact not publishable: {meta}"
+          assert meta["notarized"] is True, f"release artifact not notarized: {meta}"
+          assert meta["stapled"] is True, f"release artifact not stapled: {meta}"
+          assert meta["gatekeeperAssessed"] is True, f"release artifact not assessed: {meta}"
+          PY
+
+      - name: Clean up temporary signing keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYCHAIN="${BUILD_KEYCHAIN_PATH:-$RUNNER_TEMP/build.keychain-db}"
+          if [[ -f "$KEYCHAIN" ]]; then
+            security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+            rm -f "$KEYCHAIN"
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+
+      - name: Upload distributable release artifacts
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: AppTemplate-${{ github.sha }}
+          name: AppTemplate-release-${{ github.sha }}
           path: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.sha256
+            dist/release/*.dmg
+            dist/release/*.zip
+            dist/release/*.sha256
+            dist/release/build-metadata.json
           if-no-files-found: error
 
-      - name: Draft GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
+  publish-draft-release:
+    name: Draft GitHub release
+    needs: sign-notarize-package
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNING_ENABLED == 'true' }}
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AppTemplate-release-${{ github.sha }}
+          path: release-artifacts
+
+      - name: Verify publishable metadata and checksums before release creation
+        run: |
+          set -euo pipefail
+          python3 - release-artifacts/build-metadata.json <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              meta = json.load(fh)
+          assert meta["mode"] == "distributable", f"refusing to publish non-distributable artifact: {meta}"
+          assert meta["publishable"] is True, f"refusing to publish non-publishable artifact: {meta}"
+          assert meta["notarized"] is True, f"refusing to publish unnotarized artifact: {meta}"
+          assert meta["stapled"] is True, f"refusing to publish unstapled artifact: {meta}"
+          assert meta["gatekeeperAssessed"] is True, f"refusing to publish unassessed artifact: {meta}"
+          PY
+          (
+            cd release-artifacts
+            for sha in *.sha256; do
+              shasum -a 256 -c "$sha"
+            done
+          )
+
+      - name: Create draft GitHub release
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           draft: true
           generate_release_notes: true
           files: |
-            dist/*.dmg
-            dist/*.dmg.sha256
-            dist/*.zip
-            dist/*.zip.sha256
+            release-artifacts/*.dmg
+            release-artifacts/*.dmg.sha256
+            release-artifacts/*.zip
+            release-artifacts/*.zip.sha256

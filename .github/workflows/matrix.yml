@@ -1,0 +1,159 @@
+# Template-only CI workflow: cross-project acceptance matrix and deterministic agent-task checks.
+# Generated apps exclude this file via Generator.swift / template_ops.swift.
+name: Matrix
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Acceptance matrix scope (pr = M1,M4,M6,M7,M10; full = M1-M10)'
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - pr
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SIGN_IDENTITY: '-'
+  CHECK_UPDATES_OFFLINE: '1'
+
+jobs:
+  acceptance-matrix:
+    name: Cross-project matrix & agent fixtures (Apple Silicon)
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      mode: ${{ steps.matrix-mode.outputs.mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+        with:
+          persist-credentials: false
+
+      - name: Toolchain & host snapshot
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
+
+      - name: Determine matrix mode
+        id: matrix-mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            MODE="pr"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_MODE" ]]; then
+            MODE="$INPUT_MODE"
+          else
+            MODE="full"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Selected acceptance matrix mode: $MODE (event=$EVENT_NAME)"
+
+      - name: Run cross-project acceptance matrix (M1-M10)
+        env:
+          APPLEFACTORY_MATRIX_EXPORT: ${{ runner.temp }}/matrix-artifacts
+        run: |
+          set -euo pipefail
+          bash Scripts/tests/test-matrix.sh --mode "${{ steps.matrix-mode.outputs.mode }}"
+
+      - name: Run deterministic agent-task fixtures (guidance + CLI behavior)
+        run: |
+          set -euo pipefail
+          bash Scripts/tests/test-c4-agent-tasks.sh
+
+      - name: Upload original M9 archives, checksums and reference plists
+        if: steps.matrix-mode.outputs.mode == 'full'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-archives
+          path: ${{ runner.temp }}/matrix-artifacts
+          if-no-files-found: error
+          retention-days: 3
+
+  desktop-consumer:
+    name: Verify desktop archives on a fresh runner
+    needs: acceptance-matrix
+    if: needs.acceptance-matrix.outputs.mode == 'full'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Scripts/lib
+            Scripts/tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-archives
+          path: ${{ runner.temp }}/downloaded
+      - name: Verify all integrations and reject tampered copies
+        run: |
+          set -euo pipefail
+          [[ ! -e .build && ! -e Sources ]]
+          consumer=Scripts/tests/test-archive-consumer.sh
+          bash "$consumer" "$RUNNER_TEMP/downloaded/PlainDesk" no
+          bash "$consumer" "$RUNNER_TEMP/downloaded/IntentDesk" yes
+          bash "$consumer" "$RUNNER_TEMP/downloaded/SummaryDesk" no
+          bash "$consumer" "$RUNNER_TEMP/downloaded/FullDesk" yes --negative-probes
+
+  standalone-packages:
+    name: Standalone Swift packages
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run CLI, benchmark and privacy recipe tests
+        run: |
+          set -euo pipefail
+          for package in Tools/FactoryCLI Tools/Benchmarks Templates/Recipes/Privacy; do
+            swift test --package-path "$package" --scratch-path "$RUNNER_TEMP/$(basename "$package")"
+          done
+
+  focused-regressions:
+    name: Focused regression / ${{ matrix.suite }}
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The scheduled full matrix covers B1 and C2 in M8, plus C4 after all rows.
+        suite:
+          - a1-safe-setup
+          - a2-factory-generator
+          - a4-app-intents
+          - b2-capabilities-privacy
+          - b4-summarization
+          - c1-setup-regressions
+          - c3-presets-lifecycle
+          - rb1-outputs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run focused suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: bash "Scripts/tests/test-$SUITE.sh"

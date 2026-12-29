@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+#
+# AppleFactory generator & workflow CLI entrypoint.
+# Builds and caches Tools/FactoryCLI into a temporary cache directory (never touching repo .build/).
+#
+# Usage:
+#   Scripts/factory init --config <file> --destination <path> [--dry-run] [--json]
+#   Scripts/factory doctor [--json]
+#   Scripts/factory verify [--path <dir>] [--quick] [--scratch-path <dir>] [--json]
+#   Scripts/factory audit-privacy [--path <dir>] [--app <app>] [--privacy-manifest <file>] [--json]
+#   Scripts/factory package [--path <dir>] [--mode local|release] [--json]
+#   Scripts/factory validate-config --config <file> [--json]
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLI_PKG="$ROOT/Tools/FactoryCLI"
+
+if [[ ! -f "$CLI_PKG/Package.swift" ]]; then
+    printf 'ERROR: Missing Tools/FactoryCLI/Package.swift under %s\n' "$ROOT" >&2
+    exit 1
+fi
+
+CACHE_BASE="${APPLEFACTORY_CLI_CACHE:-${TMPDIR:-/tmp}/applefactory-cli-build-$UID}"
+BIN_DIR="$CACHE_BASE/bin"
+(umask 077 && mkdir -p "$CACHE_BASE")
+if [[ -L "$CACHE_BASE" || ! -O "$CACHE_BASE" || -L "$BIN_DIR" ]]; then
+    printf 'ERROR: Expected a private CLI cache directory.\n' >&2
+    exit 1
+fi
+mkdir -p "$BIN_DIR"
+
+# Hash Package.swift + all Swift source files in Tools/FactoryCLI/Sources for cache keying.
+SOURCES_HASH="$(
+    (
+        shasum -a 256 "$CLI_PKG/Package.swift"
+        find "$CLI_PKG/Sources" -type f -name '*.swift' | LC_ALL=C sort | while IFS= read -r src; do
+            shasum -a 256 "$src"
+        done
+    ) | shasum -a 256 | awk '{print $1}'
+)"
+
+BIN_PATH="$BIN_DIR/factory-cli-$SOURCES_HASH"
+
+if [[ ! -x "$BIN_PATH" ]]; then
+    LOCK_DIR="$CACHE_BASE/build.lock"
+    OWN_LOCK=0
+    SCRATCH_DIR="$CACHE_BASE/scratch"
+    PRIVATE_SCRATCH=""
+
+    cleanup_build() {
+        if [[ "$OWN_LOCK" == "1" ]]; then
+            rmdir "$LOCK_DIR" 2>/dev/null || true
+        fi
+        if [[ -n "$PRIVATE_SCRATCH" && -d "$PRIVATE_SCRATCH" ]]; then
+            rm -rf "$PRIVATE_SCRATCH"
+        fi
+    }
+    trap cleanup_build EXIT
+
+    WAITED=0
+    while [[ ! -x "$BIN_PATH" ]]; do
+        if mkdir "$LOCK_DIR" 2>/dev/null; then
+            OWN_LOCK=1
+            break
+        fi
+        sleep 0.2
+        WAITED=$((WAITED + 1))
+        if (( WAITED >= 150 )); then
+            PRIVATE_SCRATCH="$(mktemp -d "$CACHE_BASE/private-scratch.XXXXXX")"
+            SCRATCH_DIR="$PRIVATE_SCRATCH"
+            break
+        fi
+    done
+
+    if [[ ! -x "$BIN_PATH" ]]; then
+        BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/applefactory-cli-build.XXXXXX")"
+        if ! swift build \
+            --package-path "$CLI_PKG" \
+            --scratch-path "$SCRATCH_DIR" \
+            --product factory-cli >"$BUILD_LOG" 2>&1; then
+            printf 'ERROR: Failed to build Tools/FactoryCLI:\n' >&2
+            cat "$BUILD_LOG" >&2
+            rm -f "$BUILD_LOG"
+            exit 1
+        fi
+        rm -f "$BUILD_LOG"
+
+        BUILT_BIN="$(swift build \
+            --package-path "$CLI_PKG" \
+            --scratch-path "$SCRATCH_DIR" \
+            --product factory-cli \
+            --show-bin-path)/factory-cli"
+
+        if [[ ! -x "$BUILT_BIN" ]]; then
+            printf 'ERROR: Built factory-cli executable not found at %s\n' "$BUILT_BIN" >&2
+            exit 1
+        fi
+
+        TMP_BIN="$BIN_PATH.tmp.$$"
+        cp "$BUILT_BIN" "$TMP_BIN"
+        chmod +x "$TMP_BIN"
+        mv -f "$TMP_BIN" "$BIN_PATH"
+    fi
+
+    cleanup_build
+    trap - EXIT
+fi
+
+export APPLEFACTORY_TEMPLATE_ROOT="$ROOT"
+exec "$BIN_PATH" --template-root "$ROOT" "$@"

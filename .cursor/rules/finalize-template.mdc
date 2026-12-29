@@ -1,30 +1,32 @@
 ---
-description: Rebrand and finalize a freshly cloned AppleFactory macOS app template into a new app. Asks for app name, bundle ID, description, category, distribution, and permissions, then runs Scripts/rename.sh + Scripts/finalize.sh and makes targeted edits. See docs/FINALIZE.md for the full workflow.
-globs:
-  - "*"
+description: Rebrand and finalize a freshly cloned AppleFactory template ONLY when the user explicitly asks to create, set up, rebrand, or finalize a new app. Never apply during template review, auditing, bug fixes, maintenance, docs updates, or feature development on AppleFactory itself.
 alwaysApply: false
 ---
 
-# Finalize a freshly cloned AppleFactory template
+# Finalize a freshly cloned AppleFactory template (explicit intent only)
 
-If this is a freshly cloned AppleFactory template (signals: `Scripts/rename.sh` exists **and**
-`Sources/AppTemplate/` still exists, or `Resources/Info.plist` still contains
-`com.example.AppTemplate`), follow the canonical workflow in
-**[`docs/FINALIZE.md`](docs/FINALIZE.md)** to rebrand it into a real app.
+Apply this rule **only when both** conditions hold:
 
-Summary of the workflow (full details, question options, and tables in `docs/FINALIZE.md`):
+1. The user **explicitly asks** to create, set up, rebrand, or finalize a new app from this
+   template, **and**
+2. The repository is still un-rebranded (`Scripts/rename.sh` and `Sources/AppTemplate/` both exist).
 
-1. **Ask** the user: app name, bundle ID prefix, one-line description, App Store category,
-   distribution (Direct vs App Store), permissions needed, copyright holder, GitHub `owner/repo`,
-   and whether to keep the sample code.
-2. **Run** `Scripts/rename.sh "<App name>" "<Bundle ID prefix>"` then
-   `Scripts/finalize.sh --app "<App name>" --repo "<owner/repo>" --category "<category>"
-   [--copyright "<holder>"] [--distribution direct|appstore]`.
-3. **Edit** the README description, AGENTS.md project summary, `Resources/Info.plist`
-   (`NS*UsageDescription` keys), `Resources/Entitlements.plist` (matching entitlements, no XML
-   comments), and PRIVACY/SECURITY as needed.
-4. **Verify** with `swift build && swift test`.
-5. **Hand off**: suggest `git add -A && git commit`.
+**Never trigger finalization or rebranding during template review, auditing, bug fixes,
+maintenance, documentation updates, or feature development on AppleFactory itself.**
 
-Do not run this if `Sources/AppTemplate/` has already been renamed away — the template is already
-finalized.
+When triggered, follow the single canonical workflow in **[`docs/FINALIZE.md`](docs/FINALIZE.md)**:
+
+1. Ask for display name, module name, full bundle ID, one-line description, category, preset
+   (`minimal`, `desktop`, or `menuBar`), distribution (`direct` or `appstore`), sandbox posture
+   (`true` default; `false` only for deliberate unsandboxed direct utilities), optional permissions,
+   optional integrations (desktop only), optional copyright holder, optional GitHub `owner/repo`,
+   and destination path / scaffolding preference.
+2. Preview first with `Scripts/factory init --config <file> --destination <path> --dry-run --json`
+   (creates nothing, requires no credentials), then generate with
+   `Scripts/factory init --config <file> --destination <path>` (or use the legacy in-place scripts
+   documented in `docs/FINALIZE.md`).
+3. Apply any additional permissions via `Scripts/add-permission.sh` with verbatim user reasons and
+   keep `Resources/Entitlements.plist` free of XML comments.
+4. Verify with `Scripts/verify.sh` and `Scripts/factory audit-privacy` and hand off for review.
+
+Do not run this rule if `Sources/AppTemplate/` has already been renamed away.

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 99,
+  "displayName": "Field Notes",
+  "moduleName": "FieldNotes",
+  "bundleID": "dev.example.FieldNotes",
+  "description": "Organize notes & ideas.",
+  "category": "public.app-category.productivity",
+  "copyrightHolder": "Moss & Pine",
+  "distribution": "direct",
+  "sandbox": true,
+  "preset": "minimal",
+  "capabilities": [],
+  "integrations": [],
+  "keepScaffolding": false,
+  "repository": null
+}

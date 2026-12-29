@@ -1,0 +1,7 @@
+Local text inspection keeps drafts private on your Mac. Paste or write a note, run local analysis, and review word counts, reading time, and repeated words without sending anything over the network.
+
+Clear writing rewards careful editing. When repeated words crowd a paragraph, trimming repetition makes the draft sharper and easier to read. Short sentences, direct verbs, and consistent structure help readers follow complex notes without losing focus.
+
+Offline analysis also keeps performance predictable. Work runs off the main thread so typing, resizing windows, and canceling an in-progress check stay responsive even on longer drafts. Each window keeps its own draft state in memory without reading your clipboard or persisting text automatically.
+
+Use this sample guide to verify offline analysis, repeated-word ranking, and packaged resource loading inside a relocated application bundle.

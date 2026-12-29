@@ -1,95 +1,91 @@
-# Start your own app from this template
-
-A newcomer's guide: clone the template, run one script, and you have your own app in your own
-GitHub repo. The whole thing takes a couple of minutes.
+# Start a new Mac app
 
 ## Prerequisites
 
-- An **Apple Silicon** Mac on **macOS 14 Sonoma+** with **Xcode 26+** (Swift 6.2 toolchain).
-- Optional: the **GitHub CLI** (`gh`, authenticated with `gh auth login`) if you want the script to
-  create and push to your GitHub repo for you.
+- **Build host:** Apple Silicon Mac with **Xcode 26+** (**Swift 6.2+** toolchain).
+- **Deployment target:** Apple Silicon (`arm64`), **macOS 14 Sonoma+**.
 
-## Step 1 — Clone the template (you do this)
+## Preview and generate an example
 
-Clone it into a folder named after your app, and `cd` in:
+Run these commands in a parent directory where `AppleFactory` and `FieldNotes` are available.
+The example uses a minimal offline app, direct distribution and App Sandbox. Generation
+requires no GitHub account, signing identity or network connection after checkout.
 
 ```bash
-git clone https://github.com/ethancooke/AppleFactory.git MyApp
-cd MyApp
+git clone https://github.com/ethancooke/AppleFactory.git
+cd AppleFactory
+Scripts/factory doctor
+config="Scripts/tests/fixtures/configs/minimal-direct-sandboxed.json"
+destination="$(dirname "$PWD")/FieldNotes"
+Scripts/factory init --config "$config" --destination "$destination" --dry-run
+Scripts/factory init --config "$config" --destination "$destination"
+Scripts/factory verify --path "$destination" --quick
 ```
 
-> The clone still points at the template's repository. **Step 2 replaces that** with a fresh history
-> and your own remote — you never push back to the template.
+Preview lists the planned files and capabilities without creating a destination. For a custom
+app, copy the example JSON to a file outside AppleFactory and use that file in both commands.
+Choose a fresh absolute destination. See [the preset guide](docs/PRESETS.md) for `minimal`,
+`desktop`, `menuBar` and the optional desktop integrations.
 
-## Step 2 — Run the setup script
+## Interactive setup
+
+From the template root, choose a new folder and follow the prompts.
 
 ```bash
-Scripts/setup.sh
+Scripts/setup.sh --preset minimal --destination "$(dirname "$PWD")/MyApp"
 ```
 
 It asks a few questions (press Enter to accept a default):
 
 | Question | Example | Notes |
 |---|---|---|
-| App name | `MyApp` | A Swift identifier — becomes the target, module, and `.app` name. |
-| Bundle ID prefix | `com.myco` | Reverse-DNS. Final bundle id = `com.myco.MyApp`. |
-| Description | `A native macOS notes app.` | One line; used in the README. |
-| App Store category | `public.app-category.productivity` | Defaults to Utilities. |
-| Distribution | `direct` or `appstore` | Direct = notarized Developer ID; App Store = sandboxed. |
-| Copyright holder | `Your Name` | Defaults to `<App> contributors`. |
-| GitHub `owner/repo` | `you/MyApp` | Where it will live. Leave blank to set up git later. |
+| Display name | `Field Notes` | User-facing app name (`CFBundleDisplayName`). |
+| Module name | `FieldNotes` | Valid Swift identifier — target, module, and executable name. |
+| Bundle ID | `dev.example.FieldNotes` | Full reverse-DNS Apple `CFBundleIdentifier` (alphanumeric + hyphens). |
+| Description | `Organize notes & ideas.` | One line; rendered into README and docs literally. |
+| App Store category | `public.app-category.productivity` | Valid `LSApplicationCategoryType` (defaults to Utilities). |
+| Distribution | `direct` or `appstore` | Defaults to `direct`. |
+| App Sandbox | `true` or `false` | Defaults to `true` for both; App Store requires `true`. |
+| Copyright holder | `Moss & Pine` | Defaults to `<DisplayName> contributors`. |
+| GitHub `owner/repo` | `you/MyApp` | Optional. Omitted cleanly when blank (no stale CODEOWNERS). |
 
-Then it:
+Use `--keep-scaffolding` only if you need reference copies of the template scripts and guides.
+The full generator and tests stay upstream. Generate another app from the original template.
 
-1. **Rebrands** everything (`rename.sh` + `finalize.sh`): targets, modules, bundle id, app/DMG name,
-   repo URLs in the docs, category, and copyright.
-2. **Verifies** the rebranded project builds and tests pass.
-3. **Offers to remove the template scaffolding** (the rename/finalize/setup scripts, `FINALIZE.md`,
-   and the AI entry points). Say yes for a clean repo, or no to keep them.
-4. **Starts a fresh git history** — discards the template's history and makes your initial commit.
-5. **Offers to create your GitHub repo and push** (if you gave an `owner/repo` and have `gh`).
+### Migrating from earlier versions
 
-Every destructive or outward-facing step asks for confirmation first — nothing happens silently.
+With no destination, setup creates a sibling directory named after the module. For an intentional change inside a clean template
+clone, choose `Scripts/setup.sh --in-place`. Keep a backup first and resolve any preflight
+warning by generating into a fresh destination. Setup leaves Git history and remotes unchanged. It never creates or publishes a repository.
+A repository name sets project metadata. Review the resulting files and any existing remotes
+before initializing a new Git repository or sharing the app.
 
-## If you skipped the GitHub step
-
-If you left the repo blank or don't use `gh`, the script still makes your initial commit locally.
-Create a repo on GitHub, then point at it and push:
-
-```bash
-git remote add origin git@github.com:you/MyApp.git
-git push -u origin main
-```
-
-Double-check the remote is yours, not the template's:
-
-```bash
-git remote -v   # should show you/MyApp
-```
+In-place setup verifies a staged copy before replacing files. It checks for local edits again
+before it starts replacing files and rolls back on reported errors or handled interrupts.
+If a crash or power loss interrupts replacement, keep the sibling `.applefactory-<UUID>`
+directory. Compare the files in `originals/` with the checkout and your backup before
+recovering any missing files.
 
 ## After setup
 
-- **Run it:** `swift run MyApp` (or `xed .` to open in Xcode).
-- **Add a permission** when you need one: `Scripts/add-permission.sh camera "Why MyApp needs it."`
-- **Start building:** replace the sample `Greeting`/`GreetingService` and `ContentView`/`AppViewModel`
-  with your real code. See [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) for the tour and
-  [`docs/PRINCIPLES.md`](docs/PRINCIPLES.md) for the design compass.
-- **Release later:** see [`docs/RELEASING.md`](docs/RELEASING.md).
+From the generated project directory, run `Scripts/verify.sh` to check debug and release builds
+and tests. Open the package with `xed .` or use `bash Scripts/dev-app.sh --no-open` for a local
+signed bundle. Start with the SwiftUI entry point in `Sources/<ModuleName>/` and add UI-independent
+code in `Sources/<ModuleName>Core/`. Review [development recipes](docs/DEVELOPMENT.md),
+[privacy defaults](docs/PRINCIPLES.md) and [packaging](docs/RELEASING.md).
 
-## Prefer to let an AI do it?
+To have a coding agent create a new app, explicitly request setup in a fresh template clone.
+The [agent workflow](docs/FINALIZE.md) also covers the legacy rebrand commands.
 
-Open the freshly cloned folder in Claude Code, Cursor, Grok, or opencode and say *"set up this template."*
-The bundled finalize skill asks the same questions and runs the same scripts. The canonical workflow
-is in [`docs/FINALIZE.md`](docs/FINALIZE.md).
+## Maintaining the upstream inventory
 
-## Doing it by hand instead
+Only upstream maintainers should refresh `Scripts/lib/template-manifest.json`. Review the diff
+and every new file first. Include shared app inputs in `generationFiles`. List generator
+assets, tools and tests in `scaffoldingFiles` with an empty digest for new entries. Use
+`retainedFiles` for the subset of scaffolding allowed into projects that keep reference files.
+Keep local notes, secrets and caches out of all three lists. Rename or remove obsolete entries
+explicitly. The manifest itself is handled separately.
 
-The script just wraps these — run them yourself if you prefer full control:
-
-```bash
-Scripts/rename.sh "MyApp" "com.myco"
-Scripts/finalize.sh --app "MyApp" --repo "you/MyApp" \
-  --category "public.app-category.productivity" --copyright "Your Name" --distribution direct
-rm -rf .git && git init && git add -A && git commit -m "Initial commit: MyApp"
-gh repo create you/MyApp --private --source . --remote origin --push   # or add the remote manually
-```
+Run `swift Scripts/lib/template_ops.swift refresh-manifest` in a reviewed upstream tree, then
+`swift Scripts/lib/template_ops.swift verify-manifest` and `Scripts/test-rename.sh`.
+Verification is read-only. Never refresh checksums to bypass an edited-file warning in an app.

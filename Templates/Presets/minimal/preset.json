@@ -1,0 +1,15 @@
+{
+  "displayName": "Minimal",
+  "id": "minimal",
+  "infoPlistOverrides": {},
+  "packageManifest": "Package.swift",
+  "schemaVersion": 1,
+  "sourceDirectories": [
+    "Sources/__MODULE__",
+    "Sources/__MODULE__Core",
+    "Tests/__MODULE__CoreTests",
+    "Tests/__MODULE__Tests"
+  ],
+  "summary": "Empty native SwiftUI window, minimal Core identity type, and Swift Testing suites with zero sample code or third-party dependencies.",
+  "supportedIntegrations": []
+}

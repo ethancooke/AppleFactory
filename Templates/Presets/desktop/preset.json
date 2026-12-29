@@ -1,0 +1,18 @@
+{
+  "displayName": "Desktop",
+  "id": "desktop",
+  "infoPlistOverrides": {},
+  "packageManifest": "Package.swift",
+  "schemaVersion": 1,
+  "sourceDirectories": [
+    "Sources/__MODULE__",
+    "Sources/__MODULE__Core",
+    "Tests/__MODULE__CoreTests",
+    "Tests/__MODULE__Tests"
+  ],
+  "summary": "Native macOS multi-window SwiftUI app with an offline local text inspector, off-main-actor @concurrent analysis, packaged resources, accessibility support, and Wave 4 extension point.",
+  "supportedIntegrations": [
+    "appIntents",
+    "onDeviceSummarization"
+  ]
+}

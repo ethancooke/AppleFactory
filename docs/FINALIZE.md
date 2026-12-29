@@ -1,9 +1,9 @@
 # Finalizing a freshly cloned template
 
 This is the **canonical workflow** any AI coding assistant (opencode, Cursor, Claude Code, Grok)
-follows when the AppleFactory template has been freshly cloned or copied into a new repo. It asks a
-few questions, then runs `Scripts/rename.sh` + `Scripts/finalize.sh` and makes targeted edits so the
-new repo is a clean starting point for a real app.
+follows when a user explicitly asks to turn a freshly cloned or copied AppleFactory template into a
+new app. Prefer generating into a fresh sibling directory with `Scripts/factory init`. Leave the
+original checkout and Git history intact.
 
 > AI assistants: see the end of this file for the tool-specific entry points
 > (`.opencode/skills/`, `.cursor/rules/`, `.grok/skills/`, `CLAUDE.md`). This document is the
@@ -11,38 +11,54 @@ new repo is a clean starting point for a real app.
 
 ---
 
-## When to run this
+## When to run this (explicit intent only)
 
-Run this workflow **only once**, right after cloning, when the template is still in its
-un-rebranded state. Detection signals (any one is enough):
+Run this workflow **only when both** of the following are true:
 
-- `Scripts/rename.sh` exists **and** `Sources/AppTemplate/` still exists (not yet renamed).
-- `Resources/Info.plist` still contains `com.example.AppTemplate`.
-- The sample `Greeting` / `GreetingService` code is present in `Sources/AppTemplateCore/`.
+1. The user **explicitly asks** to create, set up, rebrand, or finalize a new app from this
+   template, **and**
+2. The repository is still in its un-rebranded template state (`Scripts/rename.sh` and
+   `Sources/AppTemplate/` both exist).
 
-If `Sources/AppTemplate/` has already been renamed away, the template is already finalized — do
-**not** run this again.
+**Never trigger this workflow during template review, auditing, bug fixes, maintenance,
+documentation updates, or feature development on AppleFactory itself.** Maintaining the upstream
+template requires keeping its placeholders and setup scripts intact; run mutating setup or rebrand
+tests only inside disposable temporary directories (`mktemp -d`).
+
+If `Sources/AppTemplate/` has already been renamed away, the repository is already finalized — do
+**not** run this workflow again.
 
 ---
 
 ## Step 1 — Ask these questions
 
-Ask the user all of them before making any changes (so the scripts can run once with the right
-args). Items marked **required** must be answered; the rest are optional.
+Use values the user already supplied. Resolve missing required fields before writing the config.
+The remaining settings are optional.
 
-### 1. App name  *(required)*
-A valid Swift identifier (letters/digits/underscores, start with a letter or underscore) — this
-becomes the SPM target/module name and the `.app`/`.dmg` name. Example: `MyApp`, `Plotter`,
-`DeskTool`.
+### 1. Display Name *(required)*
+The human-facing name shown in Finder, menus, `CFBundleDisplayName`, `README.md`, and docs. Spaces
+and normal punctuation are fine (for example, `Field Notes`, `Plotter`, `Desk Tool`).
 
-### 2. Bundle ID prefix  *(required)*
-Reverse-DNS, e.g. `com.acme`. The final bundle id becomes `<prefix>.<App name>`.
+### 2. Module Name *(required)*
+A valid Swift identifier (`[A-Za-z_][A-Za-z0-9_]*`) used for SPM targets (`<ModuleName>`,
+`<ModuleName>Core`), source directories, and the compiled executable name (for example,
+`FieldNotes`, `Plotter`, `DeskTool`). The app, Core and test targets must have distinct names
+that avoid imported frameworks. `Scripts/factory suggest-module-name "SwiftUI"` suggests
+`SwiftUIApp` without changing the display name.
 
-### 3. One-line description  *(required)*
-What the app does, in one sentence. Goes into the README and `AGENTS.md` project summary.
-Example: "A native macOS menu-bar weather radar."
+### 3. Full Bundle ID *(required)*
+A reverse-DNS `CFBundleIdentifier` such as `dev.example.FieldNotes` or `com.acme.MyApp`.
 
-### 4. App category  *(required)*
+Apple's `CFBundleIdentifier` rules require dot-separated segments containing **only** ASCII
+alphanumerics (`A-Z`, `a-z`, `0-9`) and hyphens (`-`), with at least two segments and no spaces,
+underscores, or empty/leading/trailing dots. Even if a Module Name contains underscores (legal in
+Swift), the Bundle ID must not — pass `--bundle-id` explicitly in that case.
+
+### 4. One-line description *(required)*
+What the app does, in one sentence. Goes into `README.md` and the `AGENTS.md` project summary
+(for example, `Organize notes & ideas.`).
+
+### 5. App category *(required)*
 An `LSApplicationCategoryType` value. Common ones:
 | Value | Category |
 |---|---|
@@ -63,85 +79,165 @@ An `LSApplicationCategoryType` value. Common ones:
 | `public.app-category.news` | News |
 | `public.app-category.entertainment` | Entertainment |
 
-### 5. Distribution channel  *(required)*
-- **Direct** — non-sandboxed, Developer ID + notarization (the template default).
-- **App Store** — sandboxed; drop notarization from the release pipeline.
+### 6. Distribution channel *(required)*
+- **`direct`** *(default)* — Developer ID signing + notarization for direct (non-App-Store)
+  distribution.
+- **`appstore`** — App Store preparation. Requires App Sandbox enabled and omits direct
+  notarization/release assumptions (see [`RELEASING.md`](RELEASING.md); direct release scripts are
+  not an App Store upload pipeline).
 
-### 6. Permissions / system APIs  *(optional, multi-select)*
+### 7. App Sandbox posture *(required, separate from distribution)*
+- **`true`** *(default for both `direct` and `appstore`)* — writes
+  `com.apple.security.app-sandbox = true` to `Resources/Entitlements.plist`.
+- **`false`** — allowed **only** for deliberate unsandboxed `direct` utilities. Rejected when
+  `--distribution appstore` is selected.
+
+### 8. Permissions / system APIs *(optional, multi-select)*
 Each selected permission adds a usage-description key to `Resources/Info.plist` (a plain sentence
-explaining why the app needs access) and an entitlement key to `Resources/Entitlements.plist`.
-| Permission | Info.plist key | Entitlements.plist key |
-|---|---|---|
-| Camera | `NSCameraUsageDescription` | `com.apple.security.device.camera` |
-| Microphone | `NSMicrophoneUsageDescription` | `com.apple.security.device.audio-input` |
-| System audio capture | `NSAudioCaptureUsageDescription` | `com.apple.security.device.audio-input` |
-| Location | `NSLocationUsageDescription` | `com.apple.security.personal-information.location` |
-| Contacts | `NSContactsUsageDescription` | `com.apple.security.personal-information.addressbook` |
-| Calendars | `NSCalendarsUsageDescription` | `com.apple.security.personal-information.calendars` |
-| Reminders | `NSRemindersUsageDescription` | `com.apple.security.personal-information.reminders` |
-| Photos | `NSPhotoLibraryUsageDescription` | `com.apple.security.assets.photos.read-write` (sandbox) |
-| Bluetooth | `NSBluetoothAlwaysUsageDescription` | `com.apple.security.device.bluetooth` |
-| USB | _(none)_ | `com.apple.security.device.usb` |
-| User-selected files (read-write) | _(none)_ | `com.apple.security.files.user-selected.read-write` |
-| Outgoing network | _(none)_ | `com.apple.security.network.client` (sandbox only) |
+explaining why the app needs access) and/or the matching entitlement key to
+`Resources/Entitlements.plist`. The single source of truth is `Scripts/lib/capabilities.json`
+(run `Scripts/add-permission.sh --list` for the complete list):
+
+| Slug | Info.plist key | Entitlements.plist key | Sandbox scope |
+|---|---|---|---|
+| `camera` | `NSCameraUsageDescription` | `com.apple.security.device.camera` | Both |
+| `microphone` | `NSMicrophoneUsageDescription` | `com.apple.security.device.audio-input` | Both |
+| `system-audio` | `NSAudioCaptureUsageDescription` | `com.apple.security.device.audio-input` | Both |
+| `location` | `NSLocationUsageDescription` | `com.apple.security.personal-information.location` | Both |
+| `contacts` | `NSContactsUsageDescription` | `com.apple.security.personal-information.addressbook` | Both |
+| `calendars-write-only` | `NSCalendarsWriteOnlyAccessUsageDescription` | `com.apple.security.personal-information.calendars` | Both |
+| `calendars-full` | `NSCalendarsFullAccessUsageDescription` | `com.apple.security.personal-information.calendars` | Both |
+| `reminders` | `NSRemindersFullAccessUsageDescription` | `com.apple.security.personal-information.calendars` | Both |
+| `photos-add-only` | `NSPhotoLibraryAddUsageDescription` | `com.apple.security.personal-information.photos-library` | Both |
+| `photos` | `NSPhotoLibraryUsageDescription` | `com.apple.security.personal-information.photos-library` | Both |
+| `bluetooth` | `NSBluetoothAlwaysUsageDescription` | `com.apple.security.device.bluetooth` | Sandbox only |
+| `usb` | _(none)_ | `com.apple.security.device.usb` | Sandbox only |
+| `files-read-only` | _(none)_ | `com.apple.security.files.user-selected.read-only` | Sandbox only |
+| `files-read-write` | _(none)_ | `com.apple.security.files.user-selected.read-write` | Sandbox only |
+| `network-client` | _(none)_ | `com.apple.security.network.client` | Sandbox only |
 
 For each chosen permission, ask the user for the one-sentence usage description (the *why*), then
-add both keys. Leave the user's text verbatim — do not paraphrase.
+apply it verbatim with `Scripts/add-permission.sh` (or in the `capabilities` array of a
+`schemaVersion: 1` config) — do not paraphrase. Prefer least privilege (`files-read-only`,
+`calendars-write-only`, `photos-add-only`) over broader access levels.
 
-### 7. Copyright holder  *(optional)*
-Defaults to `<App name> contributors`. Set to a company/name (e.g. `Acme Inc.`) to override.
+### 9. Copyright holder *(optional)*
+Defaults to `<DisplayName> contributors` (or `<ModuleName> contributors`). Set to a company or
+person (for example, `Moss & Pine`) to override.
 
-### 8. GitHub `owner/repo`  *(optional)*
-e.g. `acme/my-app`. Replaces the template's `ethancooke/AppleFactory` in README links, issue
-templates, and docs. Can be left blank and filled in later.
+### 10. GitHub `owner/repo` *(optional)*
+For example, `acme/my-app`. When provided, replaces `ethancooke/AppleFactory` in repository links
+and updates `.github/CODEOWNERS`. When omitted, `finalize.sh` removes `.github/CODEOWNERS` and
+omits `ethancooke/AppleFactory` contact links from `.github/ISSUE_TEMPLATE/config.yml` cleanly
+instead of leaving stale template links.
 
-### 9. Keep the sample code?  *(optional)*
-Whether to keep the `Greeting` / `GreetingService` sample in `AppTemplateCore` as a reference.
-Default: keep it (rename.sh already rebrands it); delete if the user wants a truly empty start.
+### 11. Template scaffolding mode *(optional)*
+
+Use `"keepScaffolding": false` to omit template setup files. Set it to `true` to retain
+reference guides and scripts. Generated apps exclude the factory CLI, preset assets,
+template-only workflows and regression fixtures in both modes.
+
+### 12. Preset and integrations *(optional)*
+
+Start with `minimal` for a blank window, `desktop` for the text inspector, or `menuBar` for a
+status item. Only `desktop` supports `appIntents` and `onDeviceSummarization`. Select each
+integration explicitly in the `integrations` array. The legacy rename workflow retains the
+upstream Greeting sample.
 
 ---
 
-## Step 2 — Run the scripts
+## Step 2 — Preview and generate
+
+Prepare a schema version 1 config outside the template using the user's choices.
+The following complete example uses the bundled Field Notes sample. Replace both variables
+for a custom project. The destination must be new, outside the checkout and free of `..`
+path components.
 
 ```bash
-# 2a. Rebrand the app name + bundle-id prefix everywhere.
-Scripts/rename.sh "<App name>" "<Bundle ID prefix>"
-
-# 2b. Fix the repo URL, category, copyright, and (if App Store) sandbox.
-Scripts/finalize.sh \
-  --app "<App name>" \
-  --repo "<owner/repo>" \
-  --category "<category>" \
-  [--copyright "<holder>"] \
-  [--distribution direct|appstore]
+config="Scripts/tests/fixtures/configs/minimal-direct-sandboxed.json"
+destination="$(dirname "$PWD")/FieldNotes"
+Scripts/factory init --config "$config" --destination "$destination" --dry-run --json
+Scripts/factory init --config "$config" --destination "$destination" --json
+Scripts/factory verify --path "$destination" --quick
+cd "$destination"
 ```
 
-Run `rename.sh` **before** `finalize.sh` (finalize uses the new app name to scope the copyright
-substitution).
+Review the preview before generating. Run subsequent checks and make any edits in the
+generated project. The template remains untouched.
+
+### Explicit in-place setup
+
+Only when the user specifically wants to replace a clean checkout, use
+`Scripts/setup.sh --in-place --preset minimal` with the chosen preset. Setup presents a file
+plan and verifies a staged project before replacing template files. Keep a backup. If setup
+reports local changes, use a new destination. Never refresh ownership hashes to bypass a
+warning in a user's project. Setup does not replace Git history or publish a repository.
+
+### Legacy compatibility
+
+Use the following commands only in a separate disposable clone for the legacy Greeting sample.
+They lack the staged verification and rollback provided by `Scripts/setup.sh --in-place`.
+
+```bash
+# Rebrand targets, module names, bundle ID, and display name.
+# Explicit form (recommended whenever Display Name != Module Name or using a full Bundle ID):
+Scripts/rename.sh \
+  --module "<ModuleName>" \
+  --bundle-id "<FullBundleID>" \
+  --display-name "<DisplayName>"
+
+# Legacy 2-arg form (when Display Name == Module Name and Bundle ID == <prefix>.<ModuleName>):
+# Scripts/rename.sh "<ModuleName>" "<BundleIDPrefix>"
+
+# Apply category, description, copyright, distribution, sandbox, and optional repo URL.
+# Omit --repo if no GitHub repository is configured yet.
+Scripts/finalize.sh \
+  --app "<ModuleName>" \
+  --display-name "<DisplayName>" \
+  --description "<Description>" \
+  --category "<category>" \
+  [--repo "<owner/repo>"] \
+  [--copyright "<holder>"] \
+  --distribution direct|appstore \
+  --sandbox true|false
+
+# Optional (recommended): strip verified, unchanged template scaffolding.
+Scripts/strip-scaffolding.sh "<ModuleName>" \
+  --display-name "<DisplayName>" \
+  --description "<Description>" \
+  --distribution direct|appstore \
+  --sandbox true|false
+```
+
+Run `rename.sh` **before** `finalize.sh`, and run `strip-scaffolding.sh` (if chosen) **after**
+`finalize.sh`.
+
+- `finalize.sh` and `Scripts/factory init` remove template-only CI
+  (`.github/workflows/rebrand-smoke.yml`, `.github/workflows/matrix.yml`) in **both** retained and
+  stripped modes so generated apps never inherit template-only jobs.
+- `strip-scaffolding.sh` removes only verified, unchanged template-owned files and preserves custom
+  files in `.cursor/`, `.opencode/`, `.grok/`, and `.claude/`.
 
 ---
 
-## Step 3 — Make the semantic edits the scripts can't do
+## Step 3 — Review the generated app
 
-The scripts handle mechanical find-replace. The AI handles these targeted edits:
-
-1. **README.md** — replace the template description (the opening under the H1) with the user's
-   one-line description (Q3). Update the H1 to the app name. Keep the build/repo-layout sections.
-2. **AGENTS.md** — update the "Project" section to describe the real app in one sentence (Q3).
-3. **Permissions (Q6)** — for each chosen permission, run
-   `Scripts/add-permission.sh <permission> "<reason>"` (`Scripts/add-permission.sh --list` shows the
-   slugs). It writes the `NS*UsageDescription` into `Resources/Info.plist` and the matching
-   entitlement into `Resources/Entitlements.plist` from a baked-in table, and refuses to touch a
-   commented entitlements file (`codesign` rejects XML comments there). Pass the user's reason
-   verbatim — do not paraphrase. Don't hand-edit the plists for this; the script is the source of truth.
-4. **PRIVACY.md** — if any permission collects data or makes network connections, update the file to
-   disclose it honestly. If not, leave the "collects nothing" text and just rename the app.
-5. **SECURITY.md** — replace remaining `ethancooke/AppleFactory` references (finalize.sh handles the
-   ones it can find; double-check the advisory-reporting URL).
-6. If the user said **delete sample code** (Q9): remove `Sources/<App>Core/Models/Greeting.swift`,
-   `Sources/<App>Core/Services/GreetingService.swift`, and the test file
-   `Tests/<App>CoreTests/GreetingServiceTests.swift`; update `ContentView` and the view model to not
-   reference them. (If they keep it, rename.sh already rebranded everything.)
+1. **README.md & AGENTS.md** — confirm the H1, opening description, distribution/sandbox notes, and
+   project summary match the user's answers accurately.
+2. **Permissions (Q8)** — verify configured capabilities. For any additional permission, run
+   `Scripts/add-permission.sh <permission> "<reason>"` (`Scripts/add-permission.sh --list` shows
+   the slugs). Pass the user's reason verbatim — do not paraphrase. Never add XML comments to
+   `Resources/Entitlements.plist` (`codesign` rejects them).
+3. **PRIVACY.md** — if any permission accesses user data or makes network connections, update the
+   file to disclose it accurately. Otherwise keep the offline/no-collection statement updated with
+   the app's name.
+4. **SECURITY.md** — confirm no stale `ethancooke/AppleFactory` references remain and that the
+   reporting guidance matches the new repo (or omits broken links when `--repo` was omitted).
+5. **Legacy sample code (Q12)** — only if the user chose legacy rename and asked to delete the sample, remove
+   `Sources/<ModuleName>Core/Models/Greeting.swift`,
+   `Sources/<ModuleName>Core/Services/GreetingService.swift`, and
+   `Tests/<ModuleName>CoreTests/GreetingServiceTests.swift`, then update `ContentView` and the view
+   model (and app tests) so nothing references them.
 
 ---
 
@@ -151,37 +247,31 @@ The scripts handle mechanical find-replace. The AI handles these targeted edits:
 Scripts/verify.sh    # debug build + release build + tests; prints only failures
 ```
 
-(`Scripts/verify.sh` wraps `swift build` / `swift build -c release` / `swift test` and stays quiet
-on success, so you read a short summary instead of full build logs. `--quick` skips the release build.)
-
-If the sample code was deleted, the test file is gone too, so `swift test` should still pass (or
-report "no tests" — fine).
+(`Scripts/verify.sh --quick` skips the release build during fast inner-loop checks.)
 
 ---
 
 ## Step 5 — Hand off
 
-Tell the user to review and commit:
+Report the generated project location, selected preset, privacy choices and verification
+results. Leave version control setup and publishing separate. Review the intended files with
+the user before staging anything.
 
-```bash
-git diff
-git add -A && git commit -m "Rebrand template to <App name>"
-```
-
-Mention they can delete `Scripts/rename.sh` and `Scripts/finalize.sh` (and this file,
-`docs/FINALIZE.md`, plus the `.opencode/`/`.cursor/`/`.grok/`/`CLAUDE.md` tool files) once
-finalization is done, or keep them for reference.
+If they retained scaffolding, remind them they can run `Scripts/strip-scaffolding.sh "<ModuleName>"`
+later to slim `AGENTS.md`/`CLAUDE.md`/`README.md` and remove template-only scripts once no longer
+needed.
 
 ---
 
 ## Tool-specific entry points
 
-These files all point back to this document. They carry the trigger metadata each AI tool needs:
+These files all point back to this document and require **explicit user intent** to create or
+rebrand a new app before triggering:
 
 | Tool | Entry file | Trigger |
 |---|---|---|
-| opencode | `.opencode/skills/finalize-template/SKILL.md` | Skill auto-surfaces when the user asks to set up / rebrand / finalize the fresh template. |
-| Cursor | `.cursor/rules/finalize-template.mdc` | Rule auto-attaches on edits in a fresh clone. |
-| Claude Code | `CLAUDE.md` | Read on session start; includes the fresh-clone check. |
-| Grok | `.grok/skills/finalize-template/SKILL.md` | Skill auto-surfaces when the user asks to set up / rebrand / finalize the fresh template. |
-| All tools | `AGENTS.md` | "Fresh-clone finalization" section points here. |
+| opencode | `.opencode/skills/finalize-template/SKILL.md` | Triggers only when the user explicitly asks to set up, create, rebrand, or finalize a new app in an un-rebranded clone. |
+| Cursor | `.cursor/rules/finalize-template.mdc` | Agent-requested rule (`alwaysApply: false`, no broad `globs`); applies only when the user explicitly requests app setup/rebranding. |
+| Claude Code | `CLAUDE.md` | Read on session start; instructs Claude to finalize only on explicit app-creation intent, never during template maintenance. |
+| Grok | `.grok/skills/finalize-template/SKILL.md` | Triggers only when the user explicitly asks to set up, create, rebrand, or finalize a new app in an un-rebranded clone. |
+| All tools | `AGENTS.md` | "Creating a new app from this template (explicit intent only)" section points here. |

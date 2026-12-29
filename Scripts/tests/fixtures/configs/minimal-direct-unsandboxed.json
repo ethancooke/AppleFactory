@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "displayName": "Desk Utility",
+  "moduleName": "DeskUtility",
+  "bundleID": "dev.example.DeskUtility",
+  "description": "Local utility for inspecting files.",
+  "category": "public.app-category.utilities",
+  "copyrightHolder": "Desk Utility Contributors",
+  "distribution": "direct",
+  "sandbox": false,
+  "preset": "minimal",
+  "capabilities": [],
+  "integrations": [],
+  "keepScaffolding": true,
+  "repository": null
+}

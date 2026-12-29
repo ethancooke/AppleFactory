@@ -2,9 +2,8 @@
 
 How to keep AppleFactory current — latest toolchain, CI, dependencies, and Apple guidance.
 
-Most version churn is **automated**: Dependabot (`.github/dependabot.yml`) opens grouped PRs for
-GitHub Actions and SwiftPM major bumps weekly, and resolves minor/patch silently. This doc covers
-the periodic **audit** and the **judgment calls** Dependabot can't make.
+Dependabot checks GitHub Actions and Swift packages weekly. Review the proposed updates,
+including patch releases of actions pinned to commit hashes.
 
 ## Cadence
 
@@ -14,16 +13,17 @@ whenever CI starts warning. It's a 15-minute pass, not a rewrite.
 ## 1. Run the audit (mechanical)
 
 ```bash
-Scripts/check-updates.sh   # report-only; never mutates the repo
+Scripts/check-updates.sh
 ```
 
-It surfaces what Dependabot can't see: SDK **deprecation warnings**, the **CI runner label**, the
-**toolchain/deployment target** in use, whether pinned Actions have a newer **major**, and build
-health. Act on each flagged item using the sections below, then re-verify:
+The default audit checks local action pins, the CI runner label, toolchain and deployment
+versions, and compiler warnings. It runs a build, so SwiftPM may resolve any dependencies
+you have added. It skips GitHub release queries and Swift package update checks.
 
-```bash
-Scripts/verify.sh          # build + release build + test
-```
+For an online comparison, run `CHECK_UPDATES_OFFLINE=0 Scripts/check-updates.sh`.
+This uses your authenticated GitHub CLI for action release queries and asks SwiftPM to check
+package versions if dependencies are present. Review the findings and run `Scripts/verify.sh`
+after any changes.
 
 ## 2. Merge Dependabot PRs
 

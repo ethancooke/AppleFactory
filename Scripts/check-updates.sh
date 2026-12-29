@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 #
-# Maintenance audit for keeping the template current. Report-only — it never mutates the repo.
+# Maintenance audit. External version lookups are opt-in. The build can populate SwiftPM caches.
 #
 # It complements Dependabot (which already opens PRs for GitHub Actions and SwiftPM version
 # bumps) by surfacing the things Dependabot can't see:
 #   - Apple SDK deprecation warnings (early signal that Swift/AppKit APIs are drifting).
 #   - The CI runner image label (macos-NN) — Dependabot doesn't bump this.
 #   - The Swift toolchain / deployment target actually in use.
-#   - Whether pinned Actions have a newer major (best-effort, needs `gh`).
+#   - Whether pinned Actions (tag-pinned or SHA-pinned) have a newer major (best-effort, needs `gh`).
 #   - A build-health check.
 #
 # Run it periodically (see docs/MAINTAINING.md). Act on the findings by hand or with an AI; the
 # judgment calls (raising the Swift/macOS baseline, adopting new Apple guidance) live in that doc.
 #
 # Usage: Scripts/check-updates.sh
+# Opt in to GitHub and dependency update checks with CHECK_UPDATES_OFFLINE=0.
 #
 set -uo pipefail   # deliberately NOT -e: run every section, then summarize.
 
@@ -69,30 +70,93 @@ fi
 
 # --- 3. Pinned GitHub Actions ----------------------------------------------------------------
 hdr "Pinned GitHub Actions"
-USES="$(grep -rhoE 'uses:[[:space:]]*[^@[:space:]]+@[^[:space:]]+' .github/workflows 2>/dev/null \
-        | sed -E 's/uses:[[:space:]]*//' | sort -u)"
+USES="$(python3 - .github/workflows 2>/dev/null <<'PY'
+import pathlib, re, sys
+
+wf_dir = pathlib.Path(sys.argv[1])
+if not wf_dir.is_dir():
+    sys.exit(0)
+
+pattern = re.compile(
+    r'^\s*(?:-\s*)?uses:\s*([^\s@#]+/[^\s@#]+)@([^\s#]+)(?:\s*#\s*(.*))?$'
+)
+version_re = re.compile(r'\b(v[0-9]+(?:\.[0-9]+)*)\b')
+seen = set()
+
+for path in sorted(wf_dir.glob("*.y*ml")):
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = pattern.match(line)
+        if not m:
+            continue
+        repo, ref, comment = m.group(1), m.group(2), (m.group(3) or "").strip()
+        vm = version_re.search(comment)
+        comment_ver = vm.group(1) if vm else ""
+        seen.add((repo, ref, comment_ver))
+
+for repo, ref, comment_ver in sorted(seen):
+    print(f"{repo}\t{ref}\t{comment_ver}")
+PY
+)"
 if [[ -z "$USES" ]]; then
     note "No actions referenced."
-elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    while IFS= read -r u; do
-        repo="${u%@*}"; ref="${u#*@}"
+elif [[ "${CHECK_UPDATES_OFFLINE:-1}" == "0" ]] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    while IFS=$'\t' read -r repo ref comment_ver; do
+        [[ -n "$repo" ]] || continue
+        is_sha=0
+        if [[ "$ref" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            is_sha=1
+        fi
+        if [[ "$is_sha" == "1" ]]; then
+            short_sha="${ref:0:12}"
+            if [[ -n "$comment_ver" ]]; then
+                display="$repo@$short_sha ($comment_ver)"
+            else
+                display="$repo@$short_sha"
+            fi
+        else
+            display="$repo@$ref"
+        fi
+
         latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || echo '')"
         if [[ -z "$latest" ]]; then
-            note "$u  (no published release to compare)"
-        elif [[ "${latest%%.*}" != "${ref%%.*}" ]]; then
-            flag "$u  → newer major available: $latest"
+            note "$display  (no published release to compare)"
+        elif [[ "$is_sha" == "1" && -z "$comment_ver" ]]; then
+            note "$display  (SHA-pinned without version comment; latest release: $latest)"
         else
-            ok "$u  (current major; Dependabot handles minor/patch)"
+            compare_ref="$ref"
+            if [[ "$is_sha" == "1" ]]; then
+                compare_ref="$comment_ver"
+            fi
+            if [[ "${latest%%.*}" != "${compare_ref%%.*}" ]]; then
+                flag "$display  -> newer major available: $latest"
+            elif [[ "$is_sha" == "1" ]]; then
+                ok "$display  (SHA-pinned, current major; Dependabot handles SHA updates)"
+            else
+                ok "$display  (current major; Dependabot handles minor/patch)"
+            fi
         fi
     done <<< "$USES"
 else
-    while IFS= read -r u; do note "$u"; done <<< "$USES"
-    note "(Install + authenticate 'gh' to auto-compare against the latest release.)"
+    while IFS=$'\t' read -r repo ref comment_ver; do
+        [[ -n "$repo" ]] || continue
+        if [[ "$ref" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            if [[ -n "$comment_ver" ]]; then
+                note "$repo@${ref:0:12} ($comment_ver, SHA-pinned)"
+            else
+                note "$repo@${ref:0:12} (SHA-pinned)"
+            fi
+        else
+            note "$repo@$ref"
+        fi
+    done <<< "$USES"
+    note "For release comparisons, use an authenticated gh and set CHECK_UPDATES_OFFLINE=0."
 fi
 
 # --- 4. SwiftPM dependencies -----------------------------------------------------------------
 hdr "SwiftPM dependencies"
-if grep -qE '^\s*\.package\(' Package.swift; then
+if [[ "${CHECK_UPDATES_OFFLINE:-1}" != "0" ]]; then
+    note "Skipping dependency update checks in offline mode."
+elif grep -qE '^\s*\.package\(' Package.swift; then
     note "Checking for available updates (Dependabot also opens PRs for these)…"
     swift package update --dry-run 2>&1 | sed 's/^/   /' || warn "swift package update --dry-run failed (offline?)."
     note "Ensure Package.resolved is committed so builds are reproducible and Dependabot can read it."
@@ -103,7 +167,11 @@ fi
 # --- 5. Deprecations + build health ----------------------------------------------------------
 hdr "Deprecation warnings + build health"
 BUILD_LOG="$(mktemp)"
-if swift build >"$BUILD_LOG" 2>&1; then
+BUILD_CMD=(swift build)
+if [[ -n "${CHECK_UPDATES_SCRATCH_PATH:-}" ]]; then
+    BUILD_CMD+=(--scratch-path "$CHECK_UPDATES_SCRATCH_PATH")
+fi
+if "${BUILD_CMD[@]}" >"$BUILD_LOG" 2>&1; then
     ok "swift build: clean"
 else
     flag "swift build FAILED — see output below:"

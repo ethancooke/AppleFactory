@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "platform": "macOS 14+",
+  "capabilities": [
+    {
+      "id": "camera",
+      "displayName": "Camera",
+      "infoPlistKey": "NSCameraUsageDescription",
+      "entitlementKey": "com.apple.security.device.camera",
+      "accessLevel": "capture",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Captures video or still frames from connected cameras after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Camera, camera features degrade gracefully while the rest of the app continues working.",
+      "notes": "Entitlement applies under both App Sandbox and Hardened Runtime. macOS TCC requires NSCameraUsageDescription."
+    },
+    {
+      "id": "microphone",
+      "displayName": "Microphone",
+      "infoPlistKey": "NSMicrophoneUsageDescription",
+      "entitlementKey": "com.apple.security.device.audio-input",
+      "accessLevel": "capture",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Records audio from input microphones after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Microphone, microphone recording is disabled without crashing.",
+      "notes": "Entitlement applies under both App Sandbox and Hardened Runtime. macOS TCC requires NSMicrophoneUsageDescription."
+    },
+    {
+      "id": "system-audio",
+      "displayName": "System Audio Capture",
+      "infoPlistKey": "NSAudioCaptureUsageDescription",
+      "entitlementKey": "com.apple.security.device.audio-input",
+      "accessLevel": "capture",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Captures system or per-process audio using Core Audio process taps (macOS 14.2+) after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > System Audio Recording Only, captured streams yield silence and the UI reports audio capture as unavailable.",
+      "notes": "Uses NSAudioCaptureUsageDescription for Core Audio Taps (AudioHardwareCreateProcessTap, macOS 14.2+). Entitlement com.apple.security.device.audio-input applies under both App Sandbox and Hardened Runtime."
+    },
+    {
+      "id": "location",
+      "displayName": "Location",
+      "infoPlistKey": "NSLocationUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.location",
+      "accessLevel": "read-only",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Reads the Mac's approximate or precise location via CoreLocation after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Location Services, location-dependent features degrade gracefully.",
+      "notes": "macOS uses NSLocationUsageDescription (not iOS-only NSLocationWhenInUseUsageDescription). Entitlement applies under both App Sandbox and Hardened Runtime."
+    },
+    {
+      "id": "contacts",
+      "displayName": "Contacts",
+      "infoPlistKey": "NSContactsUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.addressbook",
+      "accessLevel": "read-write",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Accesses the user's Contacts database via the Contacts framework after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Contacts, contact lookup is disabled gracefully.",
+      "notes": "Entitlement com.apple.security.personal-information.addressbook applies under both App Sandbox and Hardened Runtime."
+    },
+    {
+      "id": "calendars-write-only",
+      "displayName": "Calendars (Write-Only / Create Events)",
+      "infoPlistKey": "NSCalendarsWriteOnlyAccessUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.calendars",
+      "accessLevel": "write-only",
+      "conflictGroup": "calendars",
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Creates new calendar events via EventKit (requestWriteOnlyAccessToEvents) without reading existing calendar data. If denied or revoked in System Settings > Privacy & Security > Calendars, event creation is unavailable.",
+      "notes": "Least-privilege macOS 14+ EventKit calendar access. Conflicts with calendars-full unless replaced with --replace-conflict."
+    },
+    {
+      "id": "calendars-full",
+      "displayName": "Calendars (Full Access)",
+      "infoPlistKey": "NSCalendarsFullAccessUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.calendars",
+      "accessLevel": "read-write",
+      "conflictGroup": "calendars",
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Reads and modifies calendar events via EventKit (requestFullAccessToEvents) after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Calendars, calendar features degrade gracefully.",
+      "notes": "macOS 14+ EventKit full calendar access. Prefer calendars-write-only when the app only creates events. Conflicts with calendars-write-only unless replaced with --replace-conflict."
+    },
+    {
+      "id": "reminders",
+      "displayName": "Reminders (Full Access)",
+      "infoPlistKey": "NSRemindersFullAccessUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.calendars",
+      "accessLevel": "read-write",
+      "conflictGroup": null,
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Reads and modifies reminders via EventKit (requestFullAccessToReminders) after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Reminders, reminder features degrade gracefully.",
+      "notes": "macOS 14+ EventKit uses NSRemindersFullAccessUsageDescription (replacing deprecated NSRemindersUsageDescription). EventKit shares com.apple.security.personal-information.calendars on macOS."
+    },
+    {
+      "id": "photos-add-only",
+      "displayName": "Photos Library (Add-Only)",
+      "infoPlistKey": "NSPhotoLibraryAddUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.photos-library",
+      "accessLevel": "write-only",
+      "conflictGroup": "photos-library",
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Adds new items to the user's Photos library (PHAccessLevel.addOnly) without reading existing photos. If denied or revoked in System Settings > Privacy & Security > Photos, exporting to Photos is unavailable.",
+      "notes": "Least-privilege Photos framework access. Conflicts with photos unless replaced with --replace-conflict."
+    },
+    {
+      "id": "photos",
+      "displayName": "Photos Library (Read/Write)",
+      "infoPlistKey": "NSPhotoLibraryUsageDescription",
+      "entitlementKey": "com.apple.security.personal-information.photos-library",
+      "accessLevel": "read-write",
+      "conflictGroup": "photos-library",
+      "sandboxApplicability": "both",
+      "requiresReason": true,
+      "privacyDisclosure": "Reads and modifies items in the user's Photos library via the Photos framework after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Photos, library browsing is unavailable.",
+      "notes": "Prefer photos-add-only when the app only saves new items. Entitlement com.apple.security.personal-information.photos-library applies under both App Sandbox and Hardened Runtime. Conflicts with photos-add-only unless replaced with --replace-conflict."
+    },
+    {
+      "id": "bluetooth",
+      "displayName": "Bluetooth",
+      "infoPlistKey": "NSBluetoothAlwaysUsageDescription",
+      "entitlementKey": "com.apple.security.device.bluetooth",
+      "accessLevel": "read-write",
+      "conflictGroup": null,
+      "sandboxApplicability": "sandbox-only",
+      "requiresReason": true,
+      "privacyDisclosure": "Communicates with Bluetooth peripherals via CoreBluetooth/IOBluetooth after macOS displays a system TCC prompt. If denied or revoked in System Settings > Privacy & Security > Bluetooth, Bluetooth device discovery is disabled.",
+      "notes": "com.apple.security.device.bluetooth is an App Sandbox entitlement. Unsandboxed apps only need NSBluetoothAlwaysUsageDescription in Info.plist."
+    },
+    {
+      "id": "usb",
+      "displayName": "USB Devices",
+      "infoPlistKey": null,
+      "entitlementKey": "com.apple.security.device.usb",
+      "accessLevel": "read-write",
+      "conflictGroup": null,
+      "sandboxApplicability": "sandbox-only",
+      "requiresReason": false,
+      "privacyDisclosure": "Communicates with connected USB devices via IOKit inside App Sandbox. Access is governed by the signed App Sandbox entitlement rather than a TCC prompt.",
+      "notes": "App Sandbox entitlement only. Not applicable when App Sandbox is disabled."
+    },
+    {
+      "id": "files-read-only",
+      "displayName": "User-Selected Files (Read-Only)",
+      "infoPlistKey": null,
+      "entitlementKey": "com.apple.security.files.user-selected.read-only",
+      "accessLevel": "read-only",
+      "conflictGroup": "user-selected-files",
+      "sandboxApplicability": "sandbox-only",
+      "requiresReason": false,
+      "privacyDisclosure": "Reads files explicitly chosen by the user through macOS Open panels or drag-and-drop. Cannot modify or delete files outside the app container; access ends when the app quits unless a security-scoped bookmark is explicitly saved.",
+      "notes": "Least-privilege App Sandbox file access. Conflicts with files-read-write unless replaced with --replace-conflict."
+    },
+    {
+      "id": "files-read-write",
+      "displayName": "User-Selected Files (Read/Write)",
+      "infoPlistKey": null,
+      "entitlementKey": "com.apple.security.files.user-selected.read-write",
+      "accessLevel": "read-write",
+      "conflictGroup": "user-selected-files",
+      "sandboxApplicability": "sandbox-only",
+      "requiresReason": false,
+      "privacyDisclosure": "Reads and writes files explicitly chosen by the user through macOS Open/Save panels or drag-and-drop. Prefer files-read-only when the app only imports files.",
+      "notes": "App Sandbox entitlement only. Conflicts with files-read-only unless replaced with --replace-conflict."
+    },
+    {
+      "id": "network-client",
+      "displayName": "Outgoing Network Connections",
+      "infoPlistKey": null,
+      "entitlementKey": "com.apple.security.network.client",
+      "accessLevel": "client",
+      "conflictGroup": null,
+      "sandboxApplicability": "sandbox-only",
+      "requiresReason": false,
+      "privacyDisclosure": "Allows outbound network connections under App Sandbox. Crossing AppleFactory's offline-by-default posture requires disclosing exact endpoints, transmitted data, retention, and user controls in PRIVACY.md.",
+      "notes": "App Sandbox entitlement only. Never granted by default; enabling it crosses offline-by-default and requires PRIVACY.md disclosure."
+    }
+  ],
+  "legacyAliases": {
+    "calendars": {
+      "message": "The legacy 'calendars' slug mapped to deprecated NSCalendarsUsageDescription. On macOS 14+, choose 'calendars-write-only' (create events only, least privilege) or 'calendars-full' (read and write events).",
+      "replacements": [
+        "calendars-write-only",
+        "calendars-full"
+      ]
+    }
+  }
+}

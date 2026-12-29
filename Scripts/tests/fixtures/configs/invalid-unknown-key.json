@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "displayName": "Field Notes",
+  "moduleName": "FieldNotes",
+  "bundleID": "dev.example.FieldNotes",
+  "description": "Unknown top-level key.",
+  "category": "public.app-category.productivity",
+  "copyrightHolder": "Moss & Pine",
+  "distribution": "direct",
+  "sandbox": true,
+  "preset": "minimal",
+  "capabilities": [],
+  "integrations": [],
+  "keepScaffolding": false,
+  "repository": null,
+  "unknownField": true
+}

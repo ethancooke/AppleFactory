@@ -1,8 +1,10 @@
 # Development recipes
 
 How to add to an app built on this template so the result matches the architecture on the first
-try. Pairs with [`ARCHITECTURE.md`](ARCHITECTURE.md) (the why) and [`AGENTS.md`](../AGENTS.md) (the
-conventions). For product/design judgment, see [`PRINCIPLES.md`](PRINCIPLES.md).
+try. Pairs with [`ARCHITECTURE.md`](ARCHITECTURE.md) (the why), [`AGENTS.md`](../AGENTS.md) (the
+conventions), [`PERFORMANCE.md`](PERFORMANCE.md) (off-main-actor work, benchmarks, and Instruments),
+and [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) (platform-specific workarounds). For product/design
+judgment, see [`PRINCIPLES.md`](PRINCIPLES.md).
 
 ## Where things go
 
@@ -26,7 +28,9 @@ Create a `Sendable` value type in `Core/Models/`. It crosses actor boundaries fr
 
 ### Add a service
 Create it in `Core/Services/`. Use an `actor` when it holds mutable state (Swift 6 then guarantees
-no data races); use a plain `struct`/`enum` when it's stateless. Expose `async` methods.
+no data races); use a plain `struct`/`enum` when it's stateless. Expose `async` methods, and mark
+CPU-bound operations `@concurrent` so they explicitly hop off `@MainActor` under Swift 6.2's
+`NonisolatedNonsendingByDefault` (see [`PERFORMANCE.md`](PERFORMANCE.md)).
 
 ### Add a screen and its view model
 1. `@MainActor @Observable final class FooViewModel` in `ViewModels/`, taking its dependencies via
@@ -74,22 +78,12 @@ Mirror the target under `Tests/`. Use Swift Testing (`@Test`, `#expect`, `@Suite
   (PRINCIPLES §1).
 - **Don't leave the build with warnings.** Fix deprecations as they appear.
 - **Don't add comments that restate the code.** Comment only non-obvious *why*.
-- **Don't pass a fine-grained `step:` to SwiftUI `Slider` on macOS 26+.** A slider like
-  `in: -12...12, step: 0.1` generates hundreds of tick marks and triggers an O(N²)
-  `SliderMarkLabels.LabelLayoutResolver` on every window layout pass (pinning a CPU core at 100%
-  whenever any live animation or timer runs). Omit `step:` and snap inside the `Binding` setter
-  instead.
-- **Don't drive 5–30 Hz live readouts through `@Observable` SwiftUI `Text`.** Updating `@Observable`
-  telemetry at 10 Hz invalidates `NSHostingView` size constraints and re-measures text across the
-  entire window. Keep polled values `@ObservationIgnored` and render either in `Canvas` +
-  `TimelineView` (shared fixed epoch + `.equatable()`) or a fixed-frame AppKit `NSTextField`
-  (`NSViewRepresentable`) so live updates never touch SwiftUI's `AttributeGraph`.
-- **Don't block `@MainActor` `init()` or `deinit` on system-daemon IPC.** Keep an injectable
-  synchronous catalog for unit tests, and run `.live` hardware discovery, listener registration,
-  and listener removal on a background serial queue so a slow or wedged macOS daemon (Core Audio,
-  Bluetooth, etc.) can never hang launch or quit.
-- **Don't call live host hardware/daemons from unit tests.** Mock hardware boundaries so `swift test`
-  stays deterministic on headless CI runners and never hangs if a local daemon is busy.
-- **For heavy multi-tab macOS workspaces**, prefer a borderless `NSTabView` (`NSViewRepresentable`)
-  hosting separate `NSHostingView`s (`sizingOptions = []`) instead of tearing down/rebuilding heavy
-  SwiftUI tabs on click or offscreen-compositing both in a `ZStack`.
+- **Don't call live host hardware/daemons from unit tests.** Mock hardware and system boundaries so
+  `swift test` stays deterministic on headless CI runners.
+- **Don't rely on `async` alone to leave `@MainActor`.** With `NonisolatedNonsendingByDefault`,
+  mark CPU-heavy work `@concurrent` and add periodic `Task.checkCancellation()` checks (see
+  [`PERFORMANCE.md`](PERFORMANCE.md)).
+
+For specialized macOS / SwiftUI / AppKit regressions (such as macOS 26+ `Slider` `step:` CPU pins,
+high-frequency `@Observable` telemetry, system-daemon IPC hangs, and heavy multi-tab `NSTabView`
+hosting), see [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).

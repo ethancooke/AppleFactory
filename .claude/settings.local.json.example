@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(swift run:*)",
+      "Bash(Scripts/add-permission.sh:*)",
+      "Bash(git branch:*)",
+      "Bash(xed:*)"
+    ]
+  }
+}

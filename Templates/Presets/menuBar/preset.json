@@ -1,0 +1,17 @@
+{
+  "displayName": "Menu Bar",
+  "id": "menuBar",
+  "infoPlistOverrides": {
+    "LSUIElement": true
+  },
+  "packageManifest": "Package.swift",
+  "schemaVersion": 1,
+  "sourceDirectories": [
+    "Sources/__MODULE__",
+    "Sources/__MODULE__Core",
+    "Tests/__MODULE__CoreTests",
+    "Tests/__MODULE__Tests"
+  ],
+  "summary": "Native macOS MenuBarExtra utility with an offline quick scratchpad, Settings scene, testable lifecycle policy, and no Dock icon or launch window.",
+  "supportedIntegrations": []
+}

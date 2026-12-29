@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "displayName": "Pocket Ledger",
+  "moduleName": "PocketLedger",
+  "bundleID": "dev.example.PocketLedger",
+  "description": "Conflicting App Store unsandboxed profile.",
+  "category": "public.app-category.finance",
+  "copyrightHolder": "Harbor Works",
+  "distribution": "appstore",
+  "sandbox": false,
+  "preset": "minimal",
+  "capabilities": [],
+  "integrations": [],
+  "keepScaffolding": false,
+  "repository": null
+}

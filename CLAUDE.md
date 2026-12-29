@@ -2,21 +2,28 @@
 
 Guidance for Claude Code working in this repository.
 
-## Fresh-clone finalization
+## Creating a new app (explicit intent only)
 
-If this repo is a freshly cloned **AppleFactory** template (signals: `Scripts/rename.sh` exists
-**and** `Sources/AppTemplate/` still exists, or `Resources/Info.plist` contains
-`com.example.AppTemplate`), follow the canonical workflow in
-**[`docs/FINALIZE.md`](docs/FINALIZE.md)** to rebrand it into a real app before doing anything else.
+Follow the canonical workflow in **[`docs/FINALIZE.md`](docs/FINALIZE.md)** **only when** the user
+**explicitly asks** to create, set up, rebrand, or finalize a new app from this template **and**
+the repository is still in its un-rebranded template state (`Scripts/rename.sh` and
+`Sources/AppTemplate/` both exist).
 
-The workflow: ask the user a few questions (app name, bundle ID, description, category,
-distribution, permissions, copyright, repo URL), run `Scripts/rename.sh` + `Scripts/finalize.sh`,
-make the targeted edits the scripts can't (README description, Info.plist usage descriptions,
-Entitlements.plist entitlements), then verify with `swift build && swift test`. Full question list,
-permission/category tables, and step-by-step in `docs/FINALIZE.md`.
+**Never trigger finalization or rebranding during template review, auditing, bug fixes,
+maintenance, documentation updates, or feature development on AppleFactory itself.** When working
+on the upstream template, keep its placeholders and setup scripts intact and run mutating tests
+only inside disposable temporary directories (`mktemp -d`).
 
 If `Sources/AppTemplate/` has already been renamed away, the template is already finalized — skip
 this and proceed with normal development.
+
+## Tool permissions & local overrides
+
+The committed allowlist in [`.claude/settings.json`](.claude/settings.json) permits only read-only
+and verification commands by default. Mutating or code-executing commands (`swift run`,
+`Scripts/add-permission.sh`, `git branch`, `xed`) require approval unless you opt in locally by
+copying [`.claude/settings.local.json.example`](.claude/settings.local.json.example) to
+`.claude/settings.local.json` (git-ignored).
 
 ## Everyday commands & conventions
 

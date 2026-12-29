@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "appIntents",
+  "displayName": "App Intents",
+  "summary": "Optional Shortcuts action exposing Analyze Text through the desktop preset's Core analyzer without UI or model dependencies.",
+  "supportedPresets": [
+    "desktop"
+  ],
+  "sourceDirectories": [
+    "Sources/__MODULE__/Integrations/AppIntents",
+    "Tests/__MODULE__Tests/Integrations/AppIntents"
+  ],
+  "replaceFiles": []
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "onDeviceSummarization",
+  "displayName": "On-Device Summarization",
+  "summary": "Optional macOS 26 Foundation Models local summarization accessory with availability gating, bounded input/output, reviewable edits, and fake-provider tests.",
+  "supportedPresets": ["desktop"],
+  "sourceDirectories": [
+    "Sources/__MODULE__Core/Integrations/Summarization",
+    "Sources/__MODULE__/Integrations/Summarization",
+    "Tests/__MODULE__Tests/Integrations/Summarization"
+  ],
+  "replaceFiles": [
+    {
+      "source": "Overrides/DefaultInspectorExtension.swift",
+      "destination": "Sources/__MODULE__/Support/DefaultInspectorExtension.swift"
+    }
+  ]
+}

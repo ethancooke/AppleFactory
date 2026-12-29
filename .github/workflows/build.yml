@@ -20,46 +20,96 @@ jobs:
     runs-on: macos-26
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Cache SwiftPM
-        uses: actions/cache@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: |
-            .build
-            ~/.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
-          restore-keys: |
-            spm-${{ runner.os }}-
+          persist-credentials: false
 
       - name: Toolchain
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild -version
           swift --version
 
       - name: Build (debug)
         run: |
-          set -o pipefail
+          set -euo pipefail
           swift build
 
       - name: Build (release)
         run: |
-          set -o pipefail
+          set -euo pipefail
           swift build -c release
 
       - name: Test
         run: |
-          set -o pipefail
+          set -euo pipefail
           swift test
 
       - name: Verify the binary is arm64-only
         run: |
-          set -o pipefail
+          set -euo pipefail
           BIN=.build/release/AppTemplate
           file "$BIN"
-          if lipo -archs "$BIN" 2>/dev/null | grep -qw x86_64; then
-            echo "::error::AppTemplate contains an x86_64 slice; this project is Apple Silicon only."
+          ARCHS="$(lipo -archs "$BIN")"
+          if [[ "$ARCHS" != "arm64" ]]; then
+            echo "::error::Expected exact arm64 binary at $BIN, got: '$ARCHS'."
             exit 1
           fi
           echo "arm64-only: OK"
+
+      - name: Verify bundled debug launcher (dev-app.sh)
+        run: |
+          set -euo pipefail
+          bash Scripts/dev-app.sh --no-open
+
+      - name: Package local ad-hoc bundle
+        run: |
+          set -euo pipefail
+          bash Scripts/release.sh --mode local --skip-tests
+          python3 - dist/local/build-metadata.json <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              meta = json.load(fh)
+          assert meta["mode"] == "local", f"unexpected mode: {meta}"
+          assert meta["publishable"] is False, f"local build must not be publishable: {meta}"
+          PY
+
+      - name: Upload local bundle artifact for clean consumer verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AppTemplate-local-bundle
+          path: |
+            dist/local/*.dmg
+            dist/local/*.dmg.sha256
+            dist/local/*.zip
+            dist/local/*.zip.sha256
+            dist/local/build-metadata.json
+          if-no-files-found: error
+
+  verify-portable-bundle:
+    name: Verify portable bundle (clean consumer)
+    needs: build-test
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verification scripts and plists (no build cache)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download local bundle artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AppTemplate-local-bundle
+          path: ${{ runner.temp }}/downloaded-bundle
+
+      - name: Verify checksum, extraction, signature, entitlements, and bundle isolation
+        run: |
+          set -euo pipefail
+          if [[ -d .build ]]; then
+            echo "::error::Clean consumer runner unexpectedly has a .build directory."
+            exit 1
+          fi
+
+          bash Scripts/lib/verify-archives.sh "$RUNNER_TEMP/downloaded-bundle"
